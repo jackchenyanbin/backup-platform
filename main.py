@@ -11,8 +11,6 @@ PG数据库主从集群搭建Python脚本
 import os
 import sys
 import getpass
-import json
-import paramiko
 import socket
 import subprocess
 import re
@@ -145,9 +143,7 @@ check_and_install_dependencies()
 
 # 现在可以安全导入这些模块
 from paramiko.ssh_exception import SSHException, NoValidConnectionsError
-import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-from colorama import init, Fore, Back, Style
 
 # 初始化彩色输出
 init(autoreset=True)
@@ -188,9 +184,17 @@ DEFAULT_CONFIG = {
     "SLAVE_IPS": [],                     # 从库IP列表（支持多从）
     # 系统优化配置
     "FIREWALL_PORTS": [22, 5785],        # 防火墙开放端口（SSH+PG）
-    # PG编译依赖包列表
+    # PG编译依赖包列表（EL7 适用）
     "PG_COMPILE_DEPS": "zlib-devel libaio cmake make gcc gcc-c++ readline readline-devel perl bison flex libyaml net-tools expect openssh-clients tcl openssl openssl-devel ncurses-devel python python-devel openldap pam systemtap-sdt-devel perl-ExtUtils-Embed libxml2 libxml2-devel libxslt libxslt-devel uuid-devel"
 }
+
+# EL8+ 编译依赖（python/python-devel/uuid-devel 已从发行版移除，改用 python3-devel/libuuid-devel/libicu-devel）
+PG_COMPILE_DEPS_EL8 = (
+    "zlib-devel libaio cmake make gcc gcc-c++ readline-devel perl bison flex libyaml net-tools "
+    "expect openssh-clients tcl openssl openssl-devel ncurses-devel python3-devel libuuid-devel "
+    "openldap pam systemtap-sdt-devel perl-ExtUtils-Embed libxml2 libxml2-devel libxslt "
+    "libxslt-devel libicu-devel"
+)
 
 def extract_pg_version_from_package(package_path):
     """从PG源码包路径提取PG版本号"""
@@ -264,13 +268,14 @@ class SSHClient:
             print(Fore.RED + f"❌ 连接主机 {self.host}:{self.port} 未知错误：{str(e)}")
             return False
 
-    def exec_cmd(self, cmd, sudo=False, print_output=True, log_to_file=True):
+    def exec_cmd(self, cmd, sudo=False, print_output=True, log_to_file=True, timeout=None):
         """
         执行远程命令
         :param cmd: 要执行的命令
         :param sudo: 是否用sudo执行（默认False）
         :param print_output: 是否打印命令输出（默认True）
         :param log_to_file: 是否记录到日志文件（默认True）
+        :param timeout: 命令超时秒数（默认使用连接超时）
         :return: (执行状态, 标准输出, 标准错误) 状态0为成功，非0失败
         """
         if sudo:
@@ -283,7 +288,7 @@ class SSHClient:
                 f.write(log_msg)
         
         try:
-            stdin, stdout, stderr = self.ssh.exec_command(cmd, timeout=self.timeout)
+            stdin, stdout, stderr = self.ssh.exec_command(cmd, timeout=timeout or self.timeout)
             stdout_data = stdout.read().decode("utf-8", errors="ignore").strip()
             stderr_data = stderr.read().decode("utf-8", errors="ignore").strip()
             exit_code = stdout.channel.recv_exit_status()
@@ -346,13 +351,14 @@ class SSHClient:
 def print_menu():
     """打印交互式菜单"""
     print(Fore.BLUE + "="*50)
-    print(Fore.BLUE + "      PG数据库主从集群搭建工具 V1.0")
+    print(Fore.BLUE + "      PG数据库主从集群搭建工具 V2.0")
     print(Fore.BLUE + "="*50)
     print(Fore.GREEN + "1. 单机部署（单节点PG安装）")
     print(Fore.GREEN + "2. 主从部署（一主多从流复制）")
-    print(Fore.GREEN + "3. 创建配置模板（Excel格式）")
-    print(Fore.GREEN + "4. 批量部署（从Excel读取配置）")
-    print(Fore.RED + "5. 退出工具")
+    print(Fore.GREEN + "3. HA高可用部署（Patroni + etcd + 同步复制）")
+    print(Fore.GREEN + "4. 创建配置模板（Excel格式）")
+    print(Fore.GREEN + "5. 批量部署（从Excel读取配置）")
+    print(Fore.RED + "6. 退出工具")
     print(Fore.BLUE + "="*50)
 
 def get_input(prompt, default=None, is_pass=False):
@@ -480,6 +486,41 @@ def create_config_template(template_path="pg_cluster_config.xlsx"):
         ws_help.column_dimensions['B'].width = 40
         ws_help.column_dimensions['C'].width = 25
         
+        # ---------- 新增 HA高可用配置 工作表 ----------
+        ws_ha = wb.create_sheet("HA高可用配置")
+        ha_headers = [
+            "集群名称", "节点1 IP", "节点2 IP", "节点3 IP", "SSH用户",
+            "SSH密码", "SSH端口", "PG端口", "PG版本", "PG密码",
+            "复制用户密码", "PG安装包路径", "etcd版本", "etcd客户端端口", "Patroni API端口"
+        ]
+        for col, header in enumerate(ha_headers, 1):
+            cell = ws_ha.cell(row=1, column=col, value=header)
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill(start_color="4BACC6", end_color="4BACC6", fill_type="solid")
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = Border(left=Side(style='thin'), right=Side(style='thin'),
+                                  top=Side(style='thin'), bottom=Side(style='thin'))
+        ha_sample = [
+            {
+                "集群名称": "ha_cluster_1",
+                "节点1 IP": "192.168.59.141", "节点2 IP": "192.168.59.136", "节点3 IP": "192.168.59.137",
+                "SSH用户": "root", "SSH密码": "123123", "SSH端口": "22",
+                "PG端口": "5785", "PG版本": "14.12", "PG密码": "123456",
+                "复制用户密码": "postgres",
+                "PG安装包路径": "/root/postgresql-14.12.tar.gz",
+                "etcd版本": "3.5.12", "etcd客户端端口": "2379", "Patroni API端口": "8008"
+            }
+        ]
+        for row, data in enumerate(ha_sample, 2):
+            for col, header in enumerate(ha_headers, 1):
+                value = data.get(header, "")
+                cell = ws_ha.cell(row=row, column=col, value=value)
+                cell.border = Border(left=Side(style='thin'), right=Side(style='thin'),
+                                      top=Side(style='thin'), bottom=Side(style='thin'))
+        ha_widths = [15, 15, 15, 15, 10, 12, 10, 10, 10, 12, 15, 25, 12, 15, 15]
+        for i, width in enumerate(ha_widths, 1):
+            ws_ha.column_dimensions[openpyxl.utils.get_column_letter(i)].width = width
+
         # 保存工作簿
         wb.save(template_path)
         
@@ -487,12 +528,78 @@ def create_config_template(template_path="pg_cluster_config.xlsx"):
         print(Fore.YELLOW + "💡 提示：Excel文件可以直接用Microsoft Excel或WPS打开编辑")
         print(Fore.YELLOW + "💡 注意：请确保PG安装包路径上的文件存在")
         print(Fore.YELLOW + "💡 重要：复制用户密码必须填写，否则主从复制会失败！")
+        print(Fore.YELLOW + "💡 新增：HA高可用配置工作表，用于Patroni+etcd集群部署")
         print(Fore.YELLOW + "💡 注意：修改后请保存，批量部署时会读取此文件")
         
         return True
     except Exception as e:
         print(Fore.RED + f"❌ 创建Excel模板失败：{str(e)}")
         return False
+
+def read_ha_config_template(template_path="pg_cluster_config.xlsx"):
+    """读取HA高可用配置工作表，返回HA集群配置列表"""
+    if not os.path.exists(template_path):
+        print(Fore.RED + f"❌ 配置模板不存在：{template_path}")
+        return []
+    clusters = []
+    try:
+        wb = openpyxl.load_workbook(template_path, data_only=True)
+        if "HA高可用配置" not in wb.sheetnames:
+            print(Fore.YELLOW + "⚠️  模板中不存在'HA高可用配置'工作表")
+            return []
+        ws = wb["HA高可用配置"]
+        headers = {}
+        for col in range(1, ws.max_column + 1):
+            header = ws.cell(row=1, column=col).value
+            if header:
+                headers[col] = header
+        for row in range(2, ws.max_row + 1):
+            if not ws.cell(row=row, column=1).value:
+                continue
+            row_data = {}
+            for col, header in headers.items():
+                value = ws.cell(row=row, column=col).value
+                row_data[header] = str(value).strip() if value else ""
+            node_ips = [
+                row_data.get("节点1 IP", "").strip(),
+                row_data.get("节点2 IP", "").strip(),
+                row_data.get("节点3 IP", "").strip()
+            ]
+            node_ips = [ip for ip in node_ips if ip]
+            if len(node_ips) < 3:
+                print(Fore.YELLOW + f"⚠️  HA集群 {row_data.get('集群名称', '')} 节点数不足3个，跳过")
+                continue
+            cluster = {
+                "CLUSTER_NAME": row_data.get("集群名称", ""),
+                "NODE_IPS": node_ips,
+                "NODE_NAMES": [f"node{i}" for i in range(1, len(node_ips) + 1)],
+                "CLUSTER_NODES": [{"name": f"node{i}", "ip": ip} for i, ip in enumerate(node_ips, 1)],
+                "SSH_USER": row_data.get("SSH用户", "root"),
+                "SSH_PASS": row_data.get("SSH密码", "123123"),
+                "SSH_PORT": int(row_data.get("SSH端口", "22") or 22),
+                "PG_PORT": int(row_data.get("PG端口", "5785") or 5785),
+                "PG_VERSION": row_data.get("PG版本", "14.12"),
+                "PG_PASS": row_data.get("PG密码", "123456"),
+                "REPLICATOR_PASS": row_data.get("复制用户密码", "postgres") or "postgres",
+                "PG_INSTALL_PACKAGE": row_data.get("PG安装包路径", "/opt/postgresql-14.12.tar.gz"),
+                "ETCD_VERSION": row_data.get("etcd版本", "3.5.12") or "3.5.12",
+                "ETCD_CLIENT_PORT": int(row_data.get("etcd客户端端口", "2379") or 2379),
+                "ETCD_PEER_PORT": 2380,
+                "PATRONI_API_PORT": int(row_data.get("Patroni API端口", "8008") or 8008),
+                "FIREWALL_PORTS": []
+            }
+            # 防火墙端口
+            cluster["FIREWALL_PORTS"] = [
+                cluster["SSH_PORT"], cluster["PG_PORT"],
+                cluster["ETCD_CLIENT_PORT"], cluster["ETCD_PEER_PORT"],
+                cluster["PATRONI_API_PORT"]
+            ]
+            clusters.append(cluster)
+        print(Fore.GREEN + f"✅ 成功读取 {len(clusters)} 套HA集群配置")
+        return clusters
+    except Exception as e:
+        print(Fore.RED + f"❌ 读取HA配置模板失败：{str(e)}")
+        return []
 
 def read_config_template(template_path="pg_cluster_config.xlsx"):
     """读取配置模板（Excel格式），返回集群配置列表"""
@@ -667,6 +774,28 @@ def get_master_slave_deploy_config():
     return config
 
 # 核心业务函数
+def build_local_repo_cmd(local_repo_mount, yum_repo_file):
+    """
+    构造“挂载光盘并切换本地yum源”的命令。
+    只有光盘内确实存在仓库数据时才改写 /etc/yum.repos.d，否则保留节点现有的网络源，
+    避免在无光驱/无ISO的环境下把 yum 源清空导致后续安装全部失败。
+    兼容 EL7 的整盘 repo 与 EL8+ 的 BaseOS/AppStream 分目录 repo。
+    """
+    return (
+        f"mkdir -p {local_repo_mount} && mount -o ro /dev/sr0 {local_repo_mount} >/dev/null 2>&1 || true; "
+        f"if [ -d {local_repo_mount}/repodata ]; then "
+        f"rm -f /etc/yum.repos.d/*.repo; "
+        f"printf '[local-cd]\\nname=Local CD Repo\\nbaseurl=file://{local_repo_mount}\\nenabled=1\\ngpgcheck=0\\n' > {yum_repo_file}; "
+        f"elif [ -d {local_repo_mount}/BaseOS/repodata ] && [ -d {local_repo_mount}/AppStream/repodata ]; then "
+        f"rm -f /etc/yum.repos.d/*.repo; "
+        f"printf '[local-baseos]\\nname=Local BaseOS\\nbaseurl=file://{local_repo_mount}/BaseOS\\nenabled=1\\ngpgcheck=0\\n\\n"
+        f"[local-appstream]\\nname=Local AppStream\\nbaseurl=file://{local_repo_mount}/AppStream\\nenabled=1\\ngpgcheck=0\\n' > {yum_repo_file}; "
+        f"fi; "
+        "yum clean all >/dev/null 2>&1 || true; "
+        "yum makecache >/dev/null 2>&1 || true; "
+        "yum install -y expect wget lz4 >/dev/null 2>&1 || true"
+    )
+
 def base_env_config(host, ssh_user, ssh_pass, ssh_port, local_repo_mount=DEFAULT_CONFIG["LOCAL_REPO_MOUNT"], yum_repo_file=DEFAULT_CONFIG["YUM_REPO_FILE"]):
     """
     基础环境配置：关闭SELINUX/防火墙、配置本地yum源、安装基础依赖
@@ -680,15 +809,10 @@ def base_env_config(host, ssh_user, ssh_pass, ssh_port, local_repo_mount=DEFAULT
     if host == "localhost" or host == local_ip:
         cmds = [
             "setenforce 0 >/dev/null 2>&1 || true",
-            "sed -i 's/SELINUX=enforcing/SELINUX=disabled/' /etc/selinux/config",
+            "sed -i 's/SELINUX=enforcing/SELINUX=disabled/' /etc/selinux/config >/dev/null 2>&1 || true",
             "systemctl stop firewalld >/dev/null 2>&1 || true",
             "systemctl disable firewalld >/dev/null 2>&1 || true",
-            "cd /etc/yum.repos.d/ && rm -f ./*.repo",
-            f"cat > {yum_repo_file} <<-EOF\n[centos]\nname=Local Repo\nbaseurl=file://{local_repo_mount}\nenabled=1\ngpgcheck=0\nEOF",
-            f"mount /dev/sr0 {local_repo_mount} >/dev/null 2>&1 || true",
-            "yum clean all >/dev/null 2>&1",
-            "yum makecache >/dev/null 2>&1",
-            "yum install -y expect wget lz4 >/dev/null 2>&1"
+            build_local_repo_cmd(local_repo_mount, yum_repo_file),
         ]
         for cmd in cmds:
             ret = os.system(f"{cmd} >/dev/null 2>&1")
@@ -705,14 +829,10 @@ def base_env_config(host, ssh_user, ssh_pass, ssh_port, local_repo_mount=DEFAULT
     
     cmds = [
         "setenforce 0 >/dev/null 2>&1 || true",
-        "sed -i 's/SELINUX=enforcing/SELINUX=disabled/' /etc/selinux/config",
+        "sed -i 's/SELINUX=enforcing/SELINUX=disabled/' /etc/selinux/config >/dev/null 2>&1 || true",
         "systemctl stop firewalld >/dev/null 2>&1 || true",
         "systemctl disable firewalld >/dev/null 2>&1 || true",
-        f"cd /etc/yum.repos.d/ && rm -f ./*.repo && cat > {yum_repo_file} <<-EOF\n[centos]\nname=Local Repo\nbaseurl=file://{local_repo_mount}\nenabled=1\ngpgcheck=0\nEOF",
-        f"mount /dev/sr0 {local_repo_mount} >/dev/null 2>&1 || true",
-        "yum clean all >/dev/null 2>&1",
-        "yum makecache >/dev/null 2>&1",
-        "yum install -y expect wget lz4 >/dev/null 2>&1"
+        build_local_repo_cmd(local_repo_mount, yum_repo_file),
     ]
     
     for cmd in cmds:
@@ -781,11 +901,13 @@ def system_optimize(host, ssh_user, ssh_pass, ssh_port, pg_user=DEFAULT_CONFIG["
     if not ssh.connect():
         return False
     
-    # 1. 添加postgres到sudoers
-    ssh.exec_cmd(f"sed -ri '/^root/a\\{pg_user}    ALL=(ALL)       NOPASSWD: ALL' /etc/sudoers", print_output=False)
+    # 1. 添加postgres到sudoers（先查重，避免多次部署重复追加）
+    ssh.exec_cmd(f"grep -q '^{pg_user}    ALL=(ALL)' /etc/sudoers || sed -ri '/^root/a\\{pg_user}    ALL=(ALL)       NOPASSWD: ALL' /etc/sudoers", print_output=False)
     
-    # 2. 优化sysctl.conf
+    # 2. 优化sysctl.conf（以标记行防重复追加；旧版用 grep postgres 判断，
+    # 但调优块内不含 postgres，导致每次部署都重复追加）
     sysctl_conf = """
+# add by pgclusterinstall
 kernel.sysrq = 0
 net.ipv4.conf.all.send_redirects = 0
 net.ipv4.conf.default.send_redirects = 0
@@ -806,7 +928,6 @@ net.ipv4.tcp_retries1 = 3
 net.ipv4.tcp_retries2 = 5
 net.ipv4.tcp_fin_timeout = 10
 net.ipv4.tcp_max_tw_buckets = 6000
-net.ipv4.tcp_tw_recycle = 1
 net.ipv4.tcp_tw_reuse = 1
 net.ipv4.tcp_mem = 94500000 915000000 927000000
 net.ipv4.tcp_fin_timeout = 10
@@ -828,7 +949,7 @@ net.ipv4.route.gc_timeout = 100
 net.core.somaxconn=1024
 net.core.netdev_max_backlog = 262144
 """
-    ssh.exec_cmd(f"grep -q 'postgres' /etc/sysctl.conf || echo '{sysctl_conf}' >> /etc/sysctl.conf", print_output=False)
+    ssh.exec_cmd(f"grep -q 'add by pgclusterinstall' /etc/sysctl.conf || echo '{sysctl_conf}' >> /etc/sysctl.conf", print_output=False)
     ssh.exec_cmd("sysctl -p >/dev/null 2>&1", print_output=False)
     
     # 3. 优化limits.conf
@@ -871,9 +992,23 @@ def install_pg_deps(host, ssh_user, ssh_pass, ssh_port, soft_dir=DEFAULT_CONFIG[
     # 创建软件目录
     ssh.exec_cmd(f"mkdir -p {soft_dir}", print_output=False)
     
-    # 安装编译依赖
-    deps = DEFAULT_CONFIG["PG_COMPILE_DEPS"]
-    ssh.exec_cmd(f"yum install -y {deps} >/dev/null 2>&1", print_output=False)
+    # 按发行版主版本号选择依赖包列表（EL7 与 EL8+ 的包名不同）
+    _, rel_ver, _ = ssh.exec_cmd(". /etc/os-release 2>/dev/null; echo ${VERSION_ID%%.*}", print_output=False)
+    try:
+        major = int(rel_ver.strip())
+    except ValueError:
+        major = 0
+    deps = DEFAULT_CONFIG["PG_COMPILE_DEPS"] if major and major <= 7 else PG_COMPILE_DEPS_EL8
+    
+    # --skip-broken：忽略当前发行版不存在的包名，避免整批依赖安装失败
+    ssh.exec_cmd(f"yum install -y --skip-broken {deps} >/dev/null 2>&1", print_output=False)
+    
+    # 校验编译工具链是否就位
+    exit_code, _, _ = ssh.exec_cmd("gcc --version >/dev/null 2>&1 && make --version >/dev/null 2>&1", print_output=False)
+    if exit_code != 0:
+        ssh.close()
+        print(Fore.RED + f"❌ {host} 编译依赖安装失败（gcc/make 缺失），请检查 yum 源是否可用")
+        return False
     
     ssh.close()
     print(Fore.GREEN + f"✅ {host} PG依赖包安装完成")
@@ -963,9 +1098,18 @@ def compile_install_pg(host, ssh_user, ssh_pass, ssh_port, pg_install_package, p
     # 进入源码目录进行编译安装
     print(Fore.CYAN + "🔨 开始配置和编译PG...")
     
+    # 构建输出落盘到节点 /tmp，失败时回看日志尾部（源码编译输出量大，避免错误信息被截断）
+    def run_build(step_cmd, log_name):
+        log_path = f"/tmp/{log_name}"
+        exit_code, _, _ = ssh.exec_cmd(f"{step_cmd} > {log_path} 2>&1", print_output=False, timeout=1800)
+        if exit_code != 0:
+            _, tail, _ = ssh.exec_cmd(f"tail -n 30 {log_path}", print_output=False)
+            return exit_code, tail
+        return exit_code, ""
+    
     # 1. 执行configure
     configure_cmd = f"cd {src_dir} && ./configure --prefix={pg_home} --with-pgport={pg_port} --with-openssl --with-perl --with-python --with-blocksize=32 --with-readline --with-libxml --with-libxslt"
-    exit_code, _, err = ssh.exec_cmd(configure_cmd, print_output=True)
+    exit_code, err = run_build(configure_cmd, "pg_build_configure.log")
     
     if exit_code != 0:
         ssh.close()
@@ -973,9 +1117,13 @@ def compile_install_pg(host, ssh_user, ssh_pass, ssh_port, pg_install_package, p
         print(Fore.RED + f"错误信息: {err}")
         return False
     
-    # 2. 执行make world
+    # 2. 执行make world（并行编译偶发瞬时失败，失败后重试一次，make 会从断点继续）
     make_cmd = f"cd {src_dir} && make world -j {cpu_cores}"
-    exit_code, _, err = ssh.exec_cmd(make_cmd, print_output=False)
+    exit_code, err = run_build(make_cmd, "pg_build_make.log")
+    
+    if exit_code != 0:
+        print(Fore.YELLOW + f"⚠️  {host} PG编译失败，重试一次...")
+        exit_code, err = run_build(make_cmd, "pg_build_make_retry.log")
     
     if exit_code != 0:
         ssh.close()
@@ -985,7 +1133,7 @@ def compile_install_pg(host, ssh_user, ssh_pass, ssh_port, pg_install_package, p
     
     # 3. 执行make install-world
     install_cmd = f"cd {src_dir} && make install-world -j {cpu_cores}"
-    exit_code, _, err = ssh.exec_cmd(install_cmd, print_output=False)
+    exit_code, err = run_build(install_cmd, "pg_build_install.log")
     
     if exit_code != 0:
         ssh.close()
@@ -1628,7 +1776,7 @@ max_connections = 200
         print(Fore.GREEN + f"✅ 主库创建复制用户 {replicator_user} 成功")
         
         # 验证用户是否创建成功
-        verify_cmd = f"su - {pg_user} -c '{pg_home}/bin/psql -tAc \"SELECT 1 FROM pg_roles WHERE rolname = \\'{replicator_user}\\';\"'"
+        verify_cmd = f"su - {pg_user} -c \"{pg_home}/bin/psql -tAc \\\"SELECT 1 FROM pg_roles WHERE rolname = '{replicator_user}';\\\"\""
         exit_code, result, _ = ssh.exec_cmd(verify_cmd, print_output=False)
         if exit_code == 0 and result.strip() == "1":
             print(Fore.GREEN + f"✅ 验证成功：复制用户 {replicator_user} 已存在于主库")
@@ -2133,9 +2281,15 @@ def pg_batch_deploy(template_path="pg_cluster_config.xlsx"):
 # 主函数
 def main():
     """程序主入口，处理菜单选择"""
+    # 延迟导入 HA 模块（避免循环导入）
+    try:
+        from patroni_ha import ha_deploy_entry
+    except ImportError:
+        ha_deploy_entry = None
+
     while True:
         print_menu()
-        choice = get_input("请输入功能编号（1-5）：", default="5")
+        choice = get_input("请输入功能编号（1-6）：", default="6")
         
         if choice == "1":
             # 单机部署
@@ -2154,22 +2308,29 @@ def main():
                 print(Fore.RED + "❌ 配置获取失败，请重新操作")
         
         elif choice == "3":
+            # HA高可用部署（Patroni + etcd + 同步复制）
+            if ha_deploy_entry is None:
+                print(Fore.RED + "❌ patroni_ha 模块加载失败，请确认 patroni_ha.py 存在于同目录下")
+            else:
+                ha_deploy_entry()
+        
+        elif choice == "4":
             # 创建配置模板（Excel格式）
             template_path = get_input("请输入配置模板保存路径（默认：pg_cluster_config.xlsx）：", default="pg_cluster_config.xlsx")
             create_config_template(template_path)
         
-        elif choice == "4":
+        elif choice == "5":
             # 批量部署
             template_path = get_input("请输入配置模板路径（默认：pg_cluster_config.xlsx）：", default="pg_cluster_config.xlsx")
             pg_batch_deploy(template_path)
         
-        elif choice == "5":
+        elif choice == "6":
             # 退出
             print(Fore.YELLOW + "👋 感谢使用PG集群搭建工具，再见！")
             sys.exit(0)
         
         else:
-            print(Fore.RED + "❌ 输入错误，请输入1-5的数字！")
+            print(Fore.RED + "❌ 输入错误，请输入1-6的数字！")
         
         # 执行完功能后暂停，让用户查看结果
         get_input("\n按回车键返回菜单...", default="")
