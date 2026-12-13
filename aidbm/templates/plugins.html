@@ -1,0 +1,374 @@
+{% extends "base.html" %}
+{% block title %}备份插件管理
+<script>
+(function () {
+  function el(id) { return document.getElementById(id); }
+  var ST = { ok: ["badge-ok", "正常"], outdated: ["badge-fail", "需升级"],
+             newer: ["badge-warn", "高于期望"], missing: ["bg-secondary", "未安装"],
+             unknown: ["badge-warn", "待确认"] };
+  function loadMatrix() {
+    BKP.api("GET", "/api/plugins/version-matrix").then(function (d) {
+      var rows = d.rows || [], sm = d.summary || {};
+      el("vmOk").textContent = "正常 " + (sm.ok || 0);
+      el("vmBad").textContent = "待处理 " + ((sm.missing || 0) + (sm.outdated || 0));
+      el("vmTable").innerHTML = rows.map(function (r) {
+        var st = ST[r.status] || ["bg-secondary", r.status];
+        var host = (r.hosts && r.hosts[0]) || {};
+        var advice = (r.notes && r.notes[0]) || (host.advice || "");
+        if (r.status === "missing") advice = "未安装：可在「备份插件」页安装，或用离线包一次导入";
+        if (r.status === "outdated") advice = "已装 " + host.version + " 低于期望 " + r.expected + "，建议升级";
+        return '<tr><td><strong>' + BKP.esc(r.name) + '</strong>' +
+          '<div class="small text-muted">' + BKP.esc(r.plugin) + '</div></td>' +
+          '<td class="small">' + BKP.esc(r.expected || "-") + '</td>' +
+          '<td class="small">' + BKP.esc(host.version || "-") + '</td>' +
+          '<td><span class="stx-badge ' + st[0] + '">' + st[1] + '</span></td>' +
+          '<td class="small text-muted">' + BKP.esc(advice) + '</td></tr>';
+      }).join("") || '<tr><td colspan="5" class="text-center text-muted py-3">无插件</td></tr>';
+    }).catch(function (e) {
+      el("vmTable").innerHTML = '<tr><td colspan="5" class="text-center text-danger py-3">加载失败: ' + BKP.esc(e.message) + '</td></tr>';
+    });
+  }
+  el("vmBuildBtn").addEventListener("click", function () {
+    el("vmMsg").textContent = "正在打包常用组合…";
+    BKP.api("POST", "/api/plugins/bundle/build", {
+      plugins: ["percona-xtrabackup-80", "pgbackrest", "zstd", "lvm-snapshot"],
+      note: "常用组合"
+    }).then(function (r) {
+      el("vmBundlePath").value = r.path || "";
+      var miss = (r.missing_packages || []).length;
+      el("vmMsg").textContent = "已生成：" + (r.path || "") + "（含 " + r.with_package +
+        " 个离线安装包" + (miss ? "，" + miss + " 个插件无离线包，导入时将尝试在线安装" : "") + "）";
+    }).catch(function (e) { el("vmMsg").textContent = "打包失败: " + e.message; });
+  });
+  el("vmImportBtn").addEventListener("click", function () {
+    var path = (el("vmBundlePath").value || "").trim();
+    if (!path) { BKP.toast("请先填写或生成离线包路径", "warning"); return; }
+    el("vmMsg").textContent = "正在导入并安装…";
+    BKP.api("POST", "/api/plugins/bundle/import", { path: path, install: true })
+      .then(function (r) {
+        el("vmMsg").textContent = "导入完成：安装成功 " + r.installed + " / 共 " +
+          r.plugin_count + "（完整性错误 " + ((r.integrity_errors || []).length) + "）";
+        loadMatrix();
+      }).catch(function (e) { el("vmMsg").textContent = "导入失败: " + e.message; });
+  });
+  loadMatrix();
+})();
+</script>
+{% endblock %}
+
+{% block content %}
+<!-- 顶部工具栏：标题 + 副标题 + 操作 -->
+<div class="toolbar">
+  <div>
+    <div class="page-title">
+      <i class="bi bi-plugin text-primary me-2"></i>
+      备份插件管理
+    </div>
+    <div class="page-sub">
+      备份依赖的第三方独立工具（如 <code>xtrabackup</code>、<code>mariabackup</code>、<code>pgbackrest</code>、<code>mongodump</code> 等）。
+      数据库自带工具（<code>mysqldump</code>、<code>RMAN</code>、<code>pg_dump</code>、<code>dmrman</code> 等）无需安装，备份时直接调用数据库安装路径下的可执行文件。
+      <span class="ms-1"><a href="/agentless" title="Agent管理：无 Agent（SSH 通道）与有 Agent（执行器插件）双模式">Agent管理（有/无 Agent 通道）<i class="bi bi-box-arrow-up-right"></i></a></span>
+    </div>
+  </div>
+  <div class="toolbar-actions">
+    <div class="input-group input-group-sm me-2" style="width:180px;">
+      <span class="input-group-text bg-body"><i class="bi bi-hdd-network"></i></span>
+      <select id="hostSelect" class="stx-select stx-select--sm" title="选择目标主机">
+        <option value="0">本机</option>
+      </select>
+    </div>
+    <div class="input-group input-group-sm me-2" style="width:240px;">
+      <span class="input-group-text bg-body"><i class="bi bi-search"></i></span>
+      <input id="pluginSearch" type="text" class="stx-input" placeholder="搜索插件名称 / 标签…">
+    </div>
+    <button class="stx-btn stx-btn--outline stx-btn--sm" id="refreshBtn" title="刷新">
+      <i class="bi bi-arrow-clockwise"></i> 刷新
+    </button>
+    <button class="stx-btn stx-btn--sm" id="batchInstallBtn" title="一键安装当前主机推荐的全部插件">
+      <i class="bi bi-lightning-charge-fill"></i> 一键安装所需
+    </button>
+  </div>
+</div>
+
+<!-- KPI 卡片 -->
+<div class="row g-3 mb-3">
+  <div class="col-md-3 col-6">
+    <div class="stx-stat">
+      <div class="stx-stat-label"><i class="bi bi-box-seam stat-icon"></i>插件总数</div>
+      <div class="stx-stat-value" id="statTotal">…</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="stx-stat stx-stat--ok">
+      <div class="stx-stat-label"><i class="bi bi-check2-circle stat-icon"></i>已安装</div>
+      <div class="stx-stat-value" id="statInstalled">…</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="stx-stat stx-stat--warn">
+      <div class="stx-stat-label"><i class="bi bi-star-fill stat-icon"></i>推荐安装</div>
+      <div class="stx-stat-value" id="statRecommend">…</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="stx-stat">
+      <div class="stx-stat-label"><i class="bi bi-shield-check stat-icon"></i>当前 OS 支持</div>
+      <div class="stx-stat-value" id="statSupported">…</div>
+    </div>
+  </div>
+</div>
+
+<!-- 备份类型覆盖矩阵：DB / 文件 / 对象存储 / 虚拟机 / 通用 -->
+<div class="page-card mb-3">
+  <div class="d-flex align-items-center justify-content-between mb-2">
+    <h6 class="section-title mb-0">
+      <i class="bi bi-grid-3x3-gap text-primary"></i> 备份类型覆盖矩阵
+      <span class="stx-badge stx-badge--outline ms-1" id="covTotal">…</span>
+    </h6>
+    <div class="d-flex gap-2 align-items-center">
+      <span class="text-muted small" id="covHint">每类备份都可以选择「用插件增强」或「零安装通道」</span>
+      <button class="stx-btn stx-btn--sm stx-btn--outline" id="covBundleBtn" title="按当前任务集合推导缺失插件并一键安装（对外一个包）">
+        <i class="bi bi-box-seam me-1"></i>按任务一键补齐
+      </button>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="stx-table stx-table--compact align-middle mb-0">
+      <thead class=""><tr>
+        <th style="width:150px">备份类型</th><th style="width:120px">插件覆盖</th>
+        <th>插件（绿=已安装 / 灰=未安装）</th>
+      </tr></thead>
+      <tbody id="covTable"><tr><td colspan="3" class="text-center text-muted py-3">加载中…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="small text-muted mt-2" id="covMsg"></div>
+</div>
+
+<!-- 插件版本矩阵 + 离线插件包（2026-11-14） -->
+<div class="page-card mb-3">
+  <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+    <h6 class="section-title mb-0">
+      <i class="bi bi-list-check text-primary"></i> 插件版本矩阵
+      <span class="stx-badge stx-badge--success-outline ms-1" id="vmOk">0</span>
+      <span class="stx-badge stx-badge--outline ms-1" id="vmBad">0</span>
+    </h6>
+    <div class="d-flex gap-2 align-items-center">
+      <input class="stx-input stx-input--sm" id="vmBundlePath" placeholder="离线包路径（.tar.gz）" style="width:280px">
+      <button class="stx-btn stx-btn--sm stx-btn--outline" id="vmBuildBtn" title="把常用组合（xtrabackup/pgbackrest/zstd/lvm-snapshot）打成单文件离线包">
+        <i class="bi bi-box-seam me-1"></i>生成离线包
+      </button>
+      <button class="stx-btn stx-btn--sm stx-btn--outline" id="vmImportBtn" title="导入离线包：校验 sha256 后逐个安装">
+        <i class="bi bi-box-arrow-in-down me-1"></i>导入离线包
+      </button>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="stx-table stx-table--compact align-middle mb-0">
+      <thead class=""><tr>
+        <th style="width:220px">插件</th><th style="width:120px">期望版本</th>
+        <th style="width:120px">已装版本</th><th style="width:110px">状态</th><th>建议</th>
+      </tr></thead>
+      <tbody id="vmTable"><tr><td colspan="5" class="text-center text-muted py-3">加载中…</td></tr></tbody>
+    </table>
+  </div>
+  <div class="small text-muted mt-2" id="vmMsg"></div>
+</div>
+
+<!-- 数据库类型筛选 -->
+<div class="page-card mb-3">
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <span class="text-muted small me-1"><i class="bi bi-funnel-fill"></i> 关联数据库：</span>
+    <div id="categoryFilter" class="d-flex gap-2 flex-wrap"></div>
+  </div>
+</div>
+
+<!-- 已安装区 -->
+<div class="page-card mb-4">
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <h6 class="section-title mb-0">
+      <i class="bi bi-check2-circle text-success"></i>
+      已安装 <span class="stx-badge stx-badge--success-outline ms-1" id="installedCount">0</span>
+    </h6>
+    <span class="text-muted small" id="installedHint">目标主机已具备的备份客户端，可立即用于备份任务</span>
+  </div>
+  <div id="installedWrap" class="plugin-grid">
+    <div class="plugin-empty">
+      <i class="bi bi-hourglass-split"></i>
+      <div>正在加载…</div>
+    </div>
+  </div>
+</div>
+
+<!-- 市场区 -->
+<div class="page-card mb-4">
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <h6 class="section-title mb-0">
+      <i class="bi bi-shop text-primary"></i>
+      插件市场 <span class="stx-badge stx-badge--outline ms-1" id="marketCount">0</span>
+    </h6>
+    <span class="text-muted small">点击"一键安装"即可在服务端拉取并安装，过程可在弹窗中查看日志</span>
+  </div>
+  <div id="marketWrap" class="plugin-grid">
+    <div class="plugin-empty">
+      <i class="bi bi-hourglass-split"></i>
+      <div>正在加载…</div>
+    </div>
+  </div>
+</div>
+
+<!-- JDBC 驱动管理 -->
+<div class="page-card mb-4">
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <h6 class="section-title mb-0">
+      <i class="bi bi-journal-code text-info"></i>
+      JDBC 驱动管理
+      <span class="stx-badge stx-badge--outline ms-1" id="jdbcDriverCount">0</span>
+    </h6>
+    <div class="d-flex gap-2">
+      <span class="text-muted small align-self-center" id="jvmStatus" title="直连测试优先使用原生 Python 驱动，无需 Java">直连状态检测中…</span>
+      <label class="stx-btn stx-btn--outline stx-btn--sm mb-0" for="jdbcUploadInput" title="上传自定义 JDBC 驱动 jar 包">
+        <i class="bi bi-cloud-arrow-up"></i> 上传驱动 jar
+      </label>
+      <input type="file" id="jdbcUploadInput" class="d-none" accept=".jar">
+      <button class="stx-btn stx-btn--outline stx-btn--sm" id="jdbcRefreshBtn" title="刷新驱动列表">
+        <i class="bi bi-arrow-clockwise"></i> 刷新
+      </button>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="stx-table stx-table--compact align-middle mb-0">
+      <thead>
+        <tr>
+          <th>驱动 jar</th>
+          <th style="width:100px;">大小</th>
+          <th style="width:170px;">上传时间</th>
+          <th style="width:90px;">注册状态</th>
+          <th style="width:170px;" class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody id="jdbcDriverBody">
+        <tr><td colspan="5" class="text-center text-muted py-3">正在加载…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="mt-3 p-3 bg-light rounded border">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <span class="text-muted small"><i class="bi bi-plug"></i> JDBC 直连测试：</span>
+      <select id="jdbcTestType" class="stx-select stx-select--sm" style="width:130px;">
+        <option value="mysql">MySQL</option>
+        <option value="mariadb">MariaDB</option>
+        <option value="postgresql">PostgreSQL</option>
+        <option value="oracle">Oracle</option>
+        <option value="dameng">达梦</option>
+        <option value="kingbase">KingbaseES</option>
+        <option value="sqlserver">SQL Server</option>
+      </select>
+      <input id="jdbcTestHost" class="stx-input stx-input--sm" style="width:140px;" placeholder="主机 127.0.0.1">
+      <input id="jdbcTestPort" class="stx-input stx-input--sm" style="width:90px;" placeholder="端口">
+      <input id="jdbcTestDb" class="stx-input stx-input--sm" style="width:130px;" placeholder="库名(可选)">
+      <input id="jdbcTestUser" class="stx-input stx-input--sm" style="width:120px;" placeholder="用户名">
+      <input id="jdbcTestPwd" type="password" class="stx-input stx-input--sm" style="width:130px;" placeholder="密码">
+      <button class="stx-btn stx-btn--sm" id="jdbcTestBtn"><i class="bi bi-lightning-fill"></i> 测试连接</button>
+    </div>
+    <div id="jdbcTestResult" class="small mt-2 d-none"></div>
+    <div class="small text-muted mt-1">
+      说明：SQL Server 走 JDBC 逻辑通道（免 SSH），库名请留空或填 <code>master</code>（不是用户名）；
+      驱动绑定请核对是否为 <code>mssql-jdbc-*.jar</code>。该测试仅诊断连通性，
+      SQL Server 备份能力在「备份任务 → 新建任务 → 逻辑备份（JDBC）」。
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center mt-2 pt-2 border-top">
+      <label class="stx-check mb-0 small" for="jdbcLegacyTls"><input class="stx-switch" type="checkbox" id="jdbcLegacyTls">兼容旧版 TLS（SQL Server 2008 等仅支持 TLS 1.0）</label>
+      <span class="small text-muted" id="jdbcLegacyTlsStatus">检测中…</span>
+    </div>
+    <div class="small text-muted mt-1">
+      开启后仅放开 JVM 的 TLS 1.0/1.1 禁用，客户端仍优先协商 TLS 1.2/1.3；若 JVM 已建立过 JDBC 连接，需重启平台服务。长期方案仍建议在 SQL Server 服务端启用 TLS 1.2。
+    </div>
+  </div>
+</div>
+
+<!-- 安装日志 modal -->
+<dialog class="stx-modal stx-modal--lg" id="pluginLogModal">
+  
+    
+      <div class="stx-modal-head">
+        <h5 class="stx-modal-title">
+          <i class="bi bi-file-earmark-text me-2"></i>
+          <span id="logTitle">插件日志</span>
+        </h5>
+        <button type="button" class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="stx-modal-body">
+        <div class="mb-2 small text-muted">
+          插件ID: <code id="logPluginId">—</code>
+          <span class="ms-3">状态：<span id="logStatus">—</span></span>
+        </div>
+        <div class="progress mb-3" style="height: 6px;">
+          <div id="logProgress" class="progress-bar bg-primary" style="width: 0%;">0%</div>
+        </div>
+        <pre id="logBody" class="plugin-log-body">加载中…</pre>
+      </div>
+      <footer class="stx-modal-foot">
+        <button type="button" class="stx-btn stx-btn--outline stx-btn--sm" data-close>关闭</button>
+      </footer>
+    
+  
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<link rel="stylesheet" href="/static/css/plugins.css?v=2026120451">
+<script src="/static/js/plugins.js?v=2026120451"></script>
+
+
+
+<script>
+(function () {
+  var TYPE_CN = {
+    mysql: "MySQL", mariadb: "MariaDB", postgresql: "PostgreSQL", oracle: "Oracle",
+    dameng: "达梦", kingbase: "金仓", redis: "Redis", mongodb: "MongoDB",
+    file: "文件备份", mount: "外挂/NFS", object_storage: "对象存储",
+    s3: "S3/OSS/OBS", minio: "MinIO", vm: "虚拟机", common: "通用增强"
+  };
+  function el(id) { return document.getElementById(id); }
+  function loadCoverage() {
+    BKP.api("GET", "/api/plugins/coverage").then(function (d) {
+      var rows = d.rows || [];
+      el("covTotal").textContent = "插件 " + (d.installed_plugins || 0) + "/" + (d.total_plugins || 0);
+      el("covTable").innerHTML = rows.map(function (r) {
+        var badges = (r.plugins || []).map(function (p) {
+          var cls = p.installed ? "bg-success-subtle text-success-emphasis border-success-subtle"
+                                : "bg-light text-muted border";
+          return '<span class="stx-badge ' + cls + ' me-1 mb-1" title="' + BKP.esc(p.category || "") + '">' +
+                 (p.installed ? "✓ " : "") + BKP.esc(p.name || p.id) + '</span>';
+        }).join("");
+        var ratio = r.total ? Math.round(r.installed * 100 / r.total) : 0;
+        var barCls = ratio >= 100 ? "bg-success" : (ratio > 0 ? "bg-warning" : "bg-secondary");
+        return '<tr><td><strong>' + BKP.esc(TYPE_CN[r.type] || r.type) + '</strong></td>' +
+          '<td><div class="small">' + r.installed + " / " + r.total + '</div>' +
+          '<div class="progress" style="height:5px"><div class="progress-bar ' + barCls +
+          '" style="width:' + ratio + '%"></div></div></td>' +
+          '<td>' + (badges || '<span class="text-muted small">暂无插件（使用零安装通道）</span>') + '</td></tr>';
+      }).join("");
+    }).catch(function (e) {
+      el("covTable").innerHTML = '<tr><td colspan="3" class="text-center text-danger py-3">加载失败: ' +
+        BKP.esc(e.message) + '</td></tr>';
+    });
+  }
+  el("covBundleBtn").addEventListener("click", function () {
+    el("covMsg").textContent = "正在按当前任务推导所需插件…";
+    BKP.api("GET", "/api/tasks").then(function (tasks) {
+      var ids = (tasks || []).filter(function (t) { return t.enabled; }).map(function (t) { return t.id; });
+      if (!ids.length) { el("covMsg").textContent = "没有启用的备份任务"; return; }
+      return BKP.api("POST", "/api/plugins/bundle", { task_ids: ids, dry_run: true });
+    }).then(function (d) {
+      var plan = (d && d.plan) || {};
+      var names = (plan.plugins || []).map(function (p) { return p.name || p.id; });
+      el("covMsg").textContent = plan.count
+        ? ("需要补齐 " + plan.count + " 个插件：" + names.join("、") + "（点上方「一键安装所需」执行安装）")
+        : "当前任务集合所需插件均已安装，无需补齐";
+    }).catch(function (e) { el("covMsg").textContent = "推导失败: " + e.message; });
+  });
+  loadCoverage();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,1683 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <div>
+    <div class="page-title">系统设置</div>
+    <div class="page-sub">调度状态、平台信息</div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-6">
+    <div class="page-card">
+      <h6 style="font-size:var(--font-size-base);font-weight:600;color:var(--text-primary);margin-bottom:var(--space-md)">调度器</h6>
+      <div id="schedInfo" class="small"></div>
+      <button class="stx-btn stx-btn--sm stx-btn--outline mt-2" id="reloadSchedBtn">
+        <i class="bi bi-arrow-repeat"></i> 重新加载调度
+      </button>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="page-card">
+      <h6 style="font-size:var(--font-size-base);font-weight:600;color:var(--text-primary);margin-bottom:var(--space-md)">平台信息</h6>
+      <div id="metaInfo" class="small"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 品牌设置：登录页 Logo / 侧栏 Logo / 品牌文字 -->
+<style>
+  .brand-set-card { border: 1px solid var(--border-base); border-radius: 10px; padding: 14px 16px; height: 100%; background: var(--card-bg); }
+  .brand-set-title { font-size: .9rem; font-weight: 600; color: var(--text-primary); margin-bottom: 10px; }
+  .brand-upload-box {
+    border: 1px dashed #d7dde5; border-radius: 8px; background: #fafbfc;
+    height: 116px; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; position: relative;
+  }
+  .brand-upload-box img { max-width: 92%; max-height: 96px; object-fit: contain; }
+  .brand-upload-empty { color: #aab4c0; font-size: .82rem; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .brand-upload-empty i { font-size: 22px; }
+  .brand-set-hint { color: #8b97a6; font-size: .76rem; line-height: 1.6; margin-top: 8px; }
+  .brand-counter { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: #aab4c0; font-size: .74rem; pointer-events: none; }
+  .brand-text-wrap { position: relative; }
+  .brand-text-wrap .stx-input { padding-right: 56px; }
+</style>
+<div class="page-card mb-3" id="brandCard">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="card-section-title mb-0"><i class="bi bi-palette"></i> 品牌设置</div>
+    <span class="text-muted small">登录页与平台侧栏的 Logo、名称按此处展示（保存后刷新页面生效）</span>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-md-6">
+      <div class="brand-set-card">
+        <div class="brand-set-title">登录页 Logo</div>
+        <div class="brand-upload-box">
+          <img id="brandLoginPreview" class="d-none" alt="登录页 Logo 预览">
+          <span class="brand-upload-empty" id="brandLoginEmpty"><i class="bi bi-image"></i>当前使用内置默认图标</span>
+        </div>
+        <div class="brand-set-hint">支持 PNG / JPG / WEBP，单张不超过 2MB<br>建议宽度 ≤ 320px，高度自适应</div>
+        <div class="d-flex gap-2 mt-2">
+          <input type="file" id="brandLoginFile" class="d-none" accept="image/png,image/jpeg,image/webp">
+          <button class="stx-btn stx-btn--sm" type="button" data-brand-pick="login"><i class="bi bi-upload"></i> 上传 Logo</button>
+          <button class="stx-btn stx-btn--sm stx-btn--outline" type="button" data-brand-reset="login" id="brandLoginReset" disabled>恢复默认</button>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="brand-set-card">
+        <div class="brand-set-title">页面左上角 Logo</div>
+        <div class="brand-upload-box">
+          <img id="brandSidebarPreview" class="d-none" alt="侧栏 Logo 预览">
+          <span class="brand-upload-empty" id="brandSidebarEmpty"><i class="bi bi-image"></i>当前使用内置默认图标</span>
+        </div>
+        <div class="brand-set-hint">支持 PNG / JPG / WEBP，单张不超过 2MB<br>建议正方形 1:1，显示尺寸 36px</div>
+        <div class="d-flex gap-2 mt-2">
+          <input type="file" id="brandSidebarFile" class="d-none" accept="image/png,image/jpeg,image/webp">
+          <button class="stx-btn stx-btn--sm" type="button" data-brand-pick="sidebar"><i class="bi bi-upload"></i> 上传 Logo</button>
+          <button class="stx-btn stx-btn--sm stx-btn--outline" type="button" data-brand-reset="sidebar" id="brandSidebarReset" disabled>恢复默认</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mt-1">
+    <div class="col-md-6">
+      <label class="stx-label small">侧栏品牌名称</label>
+      <div class="brand-text-wrap">
+        <input class="stx-input" id="brandNameInput" maxlength="32" placeholder="默认 AIDBM" autocomplete="off">
+        <span class="brand-counter" id="brandNameCount">0 / 32</span>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <label class="stx-label small">首页大标题</label>
+      <div class="brand-text-wrap">
+        <input class="stx-input" id="brandTitleInput" maxlength="32" placeholder="默认 仪表看板" autocomplete="off">
+        <span class="brand-counter" id="brandTitleCount">0 / 32</span>
+      </div>
+    </div>
+    <div class="col-12 d-flex align-items-center gap-2">
+      <button class="stx-btn stx-btn--sm" type="button" id="brandSaveTextBtn"><i class="bi bi-check2"></i> 保存文字</button>
+      <button class="stx-btn stx-btn--sm stx-btn--outline" type="button" id="brandResetTextBtn">恢复默认文字</button>
+      <span class="small text-muted" id="brandMsg"></span>
+    </div>
+  </div>
+</div>
+
+<!-- 系统商业授权与纳管配额管理 -->
+<div class="page-card mb-3" id="licenseCard">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <div class="card-section-title mb-0">
+      <i class="bi bi-shield-lock-fill text-warning"></i> 系统商业授权与纳管配额
+    </div>
+    <span id="licBadgeTop" class="stx-badge stx-badge--outline">检测中...</span>
+  </div>
+  <p class="form-text-hint mb-3">
+    社区免费版默认各项备份与纳管功能（网络设备、数据库、文件、对象存储、虚拟机、AI 模型）每类最多支持纳管 <b id="licFreeQuotaHint">100</b> 个设备/任务。
+    激活绑定本机物理 MAC 地址的永久企业授权码后，将全量解除限制，支持无上限纳管。
+  </p>
+
+  <!-- 状态概览区域 -->
+  <div class="row g-3 mb-3">
+    <div class="col-md-6">
+      <div class="p-3 border rounded" style="background: rgba(255,255,255,0.03);">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="text-muted small">服务器物理网卡 MAC 地址（用于生成授权）</span>
+          <button class="stx-btn stx-btn--sm stx-btn--outline py-0 px-2" type="button" id="copyMacBtn">
+            <i class="bi bi-clipboard"></i> 复制 MAC 地址
+          </button>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <code class="fs-5 fw-bold text-info font-monospace" id="licPrimaryMac">检测中...</code>
+        </div>
+        <div class="text-muted" style="font-size: 0.78rem; margin-top: 6px;">
+          <i class="bi bi-info-circle"></i> 提示：授权码是由发号管理中心根据此 MAC 地址进行唯一加密绑定的，防范授权码被私自挪用。
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="p-3 border rounded" style="background: rgba(255,255,255,0.03);">
+        <div class="text-muted small mb-1">当前运行授权模式</div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="fs-5 fw-bold" id="licEditionText">社区免费版</span>
+          <span id="licEditionPill" class="stx-badge stx-badge--outline small">每类限额 {{ license_info.get('quota_limit', 100) if license_info else 100 }} 台</span>
+        </div>
+        <div class="text-muted small mt-2" id="licCustomerText">
+          未激活商业授权 · 各项备份任务与网络设备每类上限为 {{ license_info.get('quota_limit', 100) if license_info else 100 }} 个
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 版本选择（社区版 / 专业版）：未授权环境生效，已授权时恒为企业永久版 -->
+  <div class="row g-3 mb-3">
+    <div class="col-md-8">
+      <div class="p-3 border rounded" style="background: rgba(255,255,255,0.03);">
+        <div class="text-muted small mb-2">版本选择（未授权环境生效）</div>
+        <div class="row g-2 align-items-end">
+          <div class="col-md-8">
+            <select class="stx-select stx-select--sm" id="licEditionSelect">
+              <option value="community" {% if not (license_info and license_info.get('edition') == 'professional_trial') %}selected{% endif %}>社区版（每类受控功能受上限限制）</option>
+              <option value="professional" {% if license_info and license_info.get('edition') == 'professional_trial' %}selected{% endif %}>专业版（解除限额 · 未授权体验）</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <button class="stx-btn stx-btn--sm stx-btn--block" type="button" id="licEditionSave">保存版本</button>
+          </div>
+        </div>
+        <div class="stx-hint" id="licEditionHint">已录入商业授权码时版本恒为企业永久版，此开关不生效。专业版为「未授权体验」：解除限额但徽标会标明未授权，正式对外请录入授权码。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 数据安全：平台级防线，配置总览入口（从主导航移入系统设置） -->
+  <div class="page-card mb-3" id="securityCard">
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+      <div class="card-section-title mb-0"><i class="bi bi-shield-exclamation"></i> 数据安全</div>
+      <a class="stx-btn stx-btn--sm stx-btn--outline" href="/ransomware">打开完整面板 <i class="bi bi-arrow-right"></i></a>
+    </div>
+    <div class="small text-muted mb-2">平台级防线：对所有任务、所有备份产物、所有恢复入口自动生效，无需逐任务开启。</div>
+    <div class="row g-2 small" id="secSummary">
+      <div class="col-12 text-muted">正在获取…</div>
+    </div>
+  </div>
+
+  <!-- 6 大模块配额监控面板 -->
+  <div class="card-section-title fs-6 mb-2"><i class="bi bi-speedometer2"></i> 受控备份与纳管功能配额状态</div>
+  <div class="row g-3 mb-3" id="quotaGrid">
+    <!-- 动态渲染 -->
+    <div class="col-12 text-muted small py-2">正在获取配额状态...</div>
+  </div>
+
+  <!-- 按授权服务器数计量（distinct host 视图） -->
+  <div class="border-top pt-3 mt-2">
+    <div class="card-section-title fs-6 mb-2">
+      <i class="bi bi-hdd-rack"></i> 按授权服务器数计量
+      <span class="text-muted small fw-normal ms-2">同一台服务器上的多个库/文件任务只占 1 个名额；平台自身（127.0.0.1）不计入</span>
+    </div>
+    <div class="row g-3 mb-2">
+      <div class="col-md-4"><div class="p-2 border rounded h-100">
+        <div class="text-muted small">已保护服务器（去重）</div>
+        <div class="fs-5 fw-semibold" id="licServerUsed">-</div>
+        <div class="text-muted" style="font-size:0.72rem" id="licServerLimit">-</div>
+      </div></div>
+      <div class="col-md-8"><div class="p-2 border rounded h-100">
+        <div class="text-muted small">计量口径</div>
+        <div class="small" id="licServerNote">加载中…</div>
+      </div></div>
+    </div>
+    <div class="table-responsive">
+      <table class="stx-table stx-table--compact align-middle mb-0">
+        <thead><tr><th style="width:45px">#</th><th>主机</th><th>来源</th><th>备份任务数</th><th>库型</th><th>计入授权</th></tr></thead>
+        <tbody id="licServerTable"><tr><td colspan="6" class="text-muted">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 激活区域 -->
+  <div class="border-top pt-3 mt-3" id="licActivateArea">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <label class="stx-label fw-bold mb-0">
+        <i class="bi bi-key-fill text-warning"></i> 录入永久企业授权码
+      </label>
+      <span class="text-muted small">格式：<code>AIDBM-LIC1-...</code></span>
+    </div>
+    <div class="input-group mb-2">
+      <input type="text" class="stx-input font-monospace" id="licCodeInput" placeholder="在此粘贴从授权发号平台生成的完整授权码...">
+      <button class="stx-btn" id="licActivateBtn" type="button">
+        <i class="bi bi-patch-check"></i> 验证并激活永久授权
+      </button>
+    </div>
+    <div id="licActiveDetails" class="stx-alert stx-alert--success d-none mb-2">
+      <div class="d-flex justify-content-between align-items-center">
+        <div>
+          <strong><i class="bi bi-check-circle-fill"></i> 企业永久授权已生效！</strong>
+          <div class="small mt-1" id="licDetailText">已全量解锁，所有备份与网络设备无上限纳管。</div>
+        </div>
+        <button class="stx-btn stx-btn--sm stx-btn--danger-outline" id="licDeactivateBtn" type="button">
+          <i class="bi bi-x-circle"></i> 注销当前授权
+        </button>
+      </div>
+    </div>
+    <div id="licMsg" class="stx-hint"></div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  let currentMac = "";
+  let isCurrentlyLicensed = false;
+  // 社区免费版每类纳管上限：以服务端授权信息为准，页面所有文案/进度条共用
+  let freeQuota = 100;
+
+  async function loadLicenseStatus() {
+    try {
+      const resp = await fetch("/api/system/license", { credentials: "include" });
+      const res = await resp.json();
+      if (res.code === 0) {
+        renderLicenseUI(res.data.license, res.data.quotas);
+        if (res.data.server_view) renderServerView(res.data.server_view);
+      }
+    } catch (e) {
+      console.error("加载授权失败:", e);
+    }
+  }
+
+  function renderLicenseUI(lic, quotas) {
+    isCurrentlyLicensed = !!lic.is_licensed;
+    currentMac = lic.primary_mac || "";
+    const q0 = quotas && Object.keys(quotas).length ? quotas[Object.keys(quotas)[0]] : null;
+    freeQuota = Number(lic.quota_limit) > 0 ? Number(lic.quota_limit)
+      : (q0 && Number(q0.limit) > 0 ? Number(q0.limit) : 100);
+    const quotaHint = document.getElementById("licFreeQuotaHint");
+    if (quotaHint) quotaHint.textContent = freeQuota;
+    document.getElementById("licPrimaryMac").textContent = currentMac || "未检测到物理网卡";
+
+    const badgeTop = document.getElementById("licBadgeTop");
+    const edText = document.getElementById("licEditionText");
+    const edPill = document.getElementById("licEditionPill");
+    const custText = document.getElementById("licCustomerText");
+    const actInput = document.getElementById("licCodeInput");
+    const actBtn = document.getElementById("licActivateBtn");
+    const activeDetails = document.getElementById("licActiveDetails");
+    const brandBadge = document.getElementById("brandEditionBadge");
+
+    if (isCurrentlyLicensed) {
+      badgeTop.className = "badge stx-badge--warning";
+      badgeTop.innerHTML = '<i class="bi bi-shield-fill-check"></i>企业永久版';
+      edText.textContent = "企业永久版 (终身)";
+      edText.className = "fs-5 fw-bold text-warning";
+      edPill.className = "badge bg-success";
+      edPill.textContent = "无限制纳管";
+      custText.innerHTML = `授权客户: <b>${escapeHtml(lic.customer || '-')}</b> | 绑定 MAC: <code>${lic.license_mac}</code> | 激活时间: ${(lic.activated_at || '').substring(0, 19)}`;
+
+      actInput.classList.add("d-none");
+      actBtn.classList.add("d-none");
+      activeDetails.classList.remove("d-none");
+      document.getElementById("licDetailText").innerHTML =
+        `授权主体：<b>${escapeHtml(lic.customer)}</b>（永久有效） · 绑定 MAC：<code>${lic.license_mac}</code> · 全模块纳管配额已解除限制！`;
+
+      if (brandBadge) {
+        brandBadge.className = "brand-edition brand-edition-enterprise";
+        brandBadge.innerHTML = '<i class="bi bi-shield-fill-check"></i>企业永久版';
+      }
+    } else {
+      // 未授权分两态：社区版（有配额上限）与专业版体验（解除限额但未授权）。
+      // 之前这里一律渲染成「社区版」，切到专业版后侧栏徽章与实际版本不符。
+      const isProTrial = (lic && lic.edition === "professional_trial");
+      badgeTop.className = "badge stx-badge--info";
+      badgeTop.innerHTML = isProTrial
+        ? '<i class="bi bi-star-fill"></i>专业版（未授权体验）'
+        : '<i class="bi bi-box"></i>社区免费版';
+      edText.textContent = isProTrial ? "专业版（解除限额 · 未授权体验）" : "社区免费版";
+      edText.className = "fs-5 fw-bold text-info";
+      edPill.className = "badge bg-secondary";
+      edPill.textContent = isProTrial ? "已解除限额" : ("每类限额 " + freeQuota + " 台");
+      custText.textContent = isProTrial
+        ? "未授权体验：限额已解除，但徽标会标明未授权；正式对外请在下方录入商业授权码"
+        : ("未激活商业授权 · 各项备份任务与网络设备每类上限为 " + freeQuota + " 个");
+
+      actInput.classList.remove("d-none");
+      actBtn.classList.remove("d-none");
+      activeDetails.classList.add("d-none");
+
+      if (brandBadge) {
+        brandBadge.className = isProTrial ? "brand-edition brand-edition-pro" : "brand-edition";
+        brandBadge.innerHTML = isProTrial
+          ? '<i class="bi bi-star-fill"></i>专业版'
+          : '<i class="bi bi-box"></i>社区版';
+      }
+    }
+
+    // 渲染 6 大模块配额
+    renderQuotas(quotas, isCurrentlyLicensed);
+  }
+
+  function renderQuotas(quotas, licensed) {
+    const grid = document.getElementById("quotaGrid");
+    if (!quotas) return;
+
+    const icons = {
+      netdev: "bi-router",
+      database: "bi-list-check",
+      file: "bi-folder2-open",
+      object_storage: "bi-cloud-arrow-up",
+      vm: "bi-pc-display-horizontal",
+      ai_plan: "bi-cpu",
+    };
+
+    let html = "";
+    for (const key of Object.keys(quotas)) {
+      const q = quotas[key];
+      const icon = icons[key] || "bi-hdd-network";
+      const used = q.used || 0;
+      const max = Number(q.limit) > 0 ? Number(q.limit) : freeQuota;
+      const full = !licensed && used >= max;
+      const near = !licensed && max > 0 && used >= Math.ceil(max * 0.9);
+      const limit = licensed ? "无限制" : max;
+      const pct = licensed ? 15 : Math.min(100, Math.round((used / (max || 1)) * 100));
+      const barColor = licensed ? "bg-info" : (full ? "bg-danger" : (near ? "bg-warning" : "bg-success"));
+
+      html += `
+        <div class="col-md-4 col-sm-6">
+          <div class="p-2 border rounded" style="background: rgba(255,255,255,0.02);">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="small fw-semibold"><i class="bi ${icon} me-1"></i> ${escapeHtml(q.label)}</span>
+              <span class="stx-badge ${licensed ? 'bg-success' : (full ? 'bg-danger' : 'bg-secondary')} small">
+                ${used} / ${limit}
+              </span>
+            </div>
+            <div class="progress" style="height: 6px;">
+              <div class="progress-bar ${barColor}" role="progressbar" style="width: ${pct}%"></div>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-1" style="font-size: 0.72rem; color: #94a3b8;">
+              <span>已纳管: ${used}</span>
+              <span>${licensed ? '终身不限' : (full ? '已达上限' : '剩余: ' + (max - used))}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    grid.innerHTML = html;
+  }
+
+  // 复制 MAC
+  document.getElementById("copyMacBtn")?.addEventListener("click", () => {
+    if (!currentMac) return;
+    navigator.clipboard.writeText(currentMac).then(() => {
+      alert("✓ 物理 MAC 地址已复制到剪贴板：" + currentMac + "\n请将此 MAC 提供给授权系统以生成永久授权码。");
+    }).catch(() => {
+      const ta = document.createElement("textarea");
+      ta.value = currentMac;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      alert("✓ 物理 MAC 地址已复制到剪贴板：" + currentMac);
+    });
+  });
+
+  // 激活
+  document.getElementById("licActivateBtn")?.addEventListener("click", async () => {
+    const code = document.getElementById("licCodeInput").value.trim();
+    const msg = document.getElementById("licMsg");
+    if (!code) {
+      msg.className = "stx-hint text-danger";
+      msg.textContent = "请输入授权码后再执行激活";
+      return;
+    }
+
+    const btn = document.getElementById("licActivateBtn");
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm"></span> 正在校验防伪签名...`;
+
+    try {
+      const resp = await fetch("/api/system/license/activate", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ license_code: code }),
+      });
+      const res = await resp.json();
+      if (res.code === 0) {
+        msg.className = "stx-hint text-success";
+        msg.textContent = "✓ " + res.msg;
+        alert("🎉 永久企业版授权激活成功！\n\n已解除网络设备、数据库、文件、对象存储、虚拟机、AI 模型全部模块的纳管限制。");
+        renderLicenseUI(res.data, res.quotas);
+      } else {
+        msg.className = "stx-hint text-danger";
+        msg.textContent = "激活失败: " + (res.error || res.message || "未知错误");
+      }
+    } catch (e) {
+      msg.className = "stx-hint text-danger";
+      msg.textContent = "激活请求异常: " + e;
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="bi bi-patch-check"></i> 验证并激活永久授权`;
+    }
+  });
+
+  // 注销
+  document.getElementById("licDeactivateBtn")?.addEventListener("click", async () => {
+    if (!confirm("确定要注销当前商业授权吗？注销后系统将回退为社区免费版，各模块每类重新受限最多纳管 " + freeQuota + " 个设备/任务。")) {
+      return;
+    }
+    try {
+      const resp = await fetch("/api/system/license/deactivate", {
+        method: "POST",
+        credentials: "include",
+      });
+      const res = await resp.json();
+      if (res.code === 0) {
+        alert("已注销商业授权，系统恢复为社区免费版。");
+        renderLicenseUI(res.data, res.quotas);
+      } else {
+        alert("注销失败: " + (res.error || "未知异常"));
+      }
+    } catch (e) {
+      alert("注销请求错误: " + e);
+    }
+  });
+
+  function escapeHtml(str) {
+    if (!str) return "";
+    return String(str).replace(/[&<>"']/g, function(m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
+    });
+  }
+
+  function renderServerView(v) {
+    const used = document.getElementById("licServerUsed");
+    const lim = document.getElementById("licServerLimit");
+    const note = document.getElementById("licServerNote");
+    const tb = document.getElementById("licServerTable");
+    if (!used || !tb) return;
+    used.textContent = v.billable_count + " 台";
+    lim.textContent = v.is_unlimited ? "企业授权 · 无限制"
+      : ("上限 " + v.limit + " 台 · 剩余 " + v.remaining + " 台"
+         + (v.metering_enabled ? " · 已启用按主机强校验" : " · 当前仅展示，未启用强校验"));
+    note.textContent = v.note || "";
+    const rows = v.servers || [];
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="6" class="text-muted">尚无被保护主机</td></tr>';
+      return;
+    }
+    const srcNames = {
+      backup_task: "备份任务", ssh_host: "SSH 主机", synology_device: "群晖设备",
+      vm_hypervisor: "虚拟化平台", netdev_device: "网络设备"
+    };
+    tb.innerHTML = rows.map(function (s, i) {
+      return '<tr><td>' + (i + 1) + '</td>'
+        + '<td><code>' + escapeHtml(s.host) + '</code></td>'
+        + '<td class="small">' + (s.sources || []).map(function (x) { return srcNames[x] || x; }).join("、") + '</td>'
+        + '<td>' + s.task_count + '</td>'
+        + '<td class="small">' + escapeHtml((s.db_types || []).join("、") || "-") + '</td>'
+        + '<td>' + (s.is_platform_self
+            ? '<span class="stx-badge stx-badge--outline">平台自身 · 不计</span>'
+            : '<span class="stx-badge stx-badge--outline">计入</span>') + '</td></tr>';
+    }).join("");
+  }
+
+  loadLicenseStatus();
+});
+</script>
+
+<div class="page-card">
+  <div class="card-section-title"><i class="bi bi-bell"></i> 通知配置</div>
+  <p class="form-text-hint mb-3">备份/同步失败、巡检异常时，通过以下渠道第一时间告警。邮件渠道使用 SMTP 发送。</p>
+  <div class="row g-3">
+    <div class="col-12">
+      <label class="stx-check"><input  type="checkbox" id="n_enabled">启用通知</label>
+      <label class="stx-check"><input  type="checkbox" id="n_on_success">成功时通知</label>
+      <label class="stx-check"><input  type="checkbox" id="n_on_failure" checked>失败时通知</label>
+    </div>
+    <div class="col-md-4"><label class="stx-label">SMTP 主机</label>
+      <input class="stx-input" id="n_smtp_host" placeholder="如 smtp.qq.com / smtp.163.com / smtp.gmail.com">
+      <div class="stx-hint">注意是 SMTP <b>服务器地址</b>，不是邮箱地址本身</div>
+    </div>
+    <div class="col-md-2"><label class="stx-label">端口</label>
+      <input class="stx-input" id="n_smtp_port" type="number" value="465">
+      <div class="stx-hint">QQ/163/Gmail: 465(SSL) 或 587(STARTTLS)</div>
+    </div>
+    <div class="col-md-3"><label class="stx-label">SMTP 用户</label><input class="stx-input" id="n_smtp_user" placeholder="完整邮箱地址"></div>
+    <div class="col-md-3"><label class="stx-label">SMTP 密码 / 授权码</label>
+      <input class="stx-input" id="n_smtp_password" type="password" placeholder="留空表示不修改">
+      <div class="stx-hint">
+        <span class="text-danger">QQ/163/Gmail 必须用「<b>授权码</b>」，不是登录密码。</span>
+        <span class="text-muted d-block" id="n_pw_status">已保存（页面不回显明文，留在 DB 加密）</span>
+      </div>
+    </div>
+    <div class="col-md-4"><label class="stx-label">发件人</label><input class="stx-input" id="n_from_addr" placeholder="backup@your.com"></div>
+    <div class="col-md-5"><label class="stx-label">收件人（逗号分隔）</label><input class="stx-input" id="n_to" placeholder="ops@your.com, dba@your.com"></div>
+    <div class="col-md-3 d-flex align-items-end">
+      <label class="stx-check"><input  type="checkbox" id="n_use_tls" checked>使用 TLS/SSL（推荐）</label>
+    </div>
+    <div class="col-12"><hr class="my-2"><label class="stx-label fw-bold mb-0"><i class="bi bi-phone"></i> 短信渠道（通用 HTTP 短信网关）</label>
+      <div class="stx-hint">适配企业内自建短信网关（短信猫/运营商行业网关）：URL 与参数模板中用 <code>{phone}</code> <code>{title}</code> <code>{content}</code> 占位符，网关返回 HTTP 2xx 即视为成功。</div>
+    </div>
+    <div class="col-md-5"><label class="stx-label">短信网关 URL</label>
+      <input class="stx-input" id="n_sms_url" placeholder="如 http://sms-gw.inner:8080/send">
+    </div>
+    <div class="col-md-2"><label class="stx-label">请求方式</label>
+      <select class="stx-select" id="n_sms_method"><option value="GET">GET</option><option value="POST">POST(JSON)</option></select>
+    </div>
+    <div class="col-md-5"><label class="stx-label">手机号（逗号分隔）</label>
+      <input class="stx-input" id="n_sms_phones" placeholder="13800000001,13800000002">
+    </div>
+    <div class="col-md-6"><label class="stx-label">参数模板（POST 为 JSON body；GET 为查询串；留空则 GET 仅用 URL 占位符）</label>
+      <textarea class="stx-textarea font-monospace" id="n_sms_params" rows="2" placeholder='{"mobile":"{phone}","content":"{title} {content}"}'></textarea>
+    </div>
+    <div class="col-md-6"><label class="stx-label">自定义请求头 JSON（可选，用于网关鉴权）</label>
+      <textarea class="stx-textarea font-monospace" id="n_sms_headers" rows="2" placeholder='{"X-API-Key":"xxxx"}'></textarea>
+    </div>
+    <div class="col-12">
+      <button class="stx-btn" id="saveNotifyBtn"><i class="bi bi-save"></i> 保存通知配置</button>
+      <button class="stx-btn stx-btn--outline ms-2" id="testNotifyBtn" type="button"><i class="bi bi-envelope-paper"></i> 发送测试通知（邮件+短信）</button>
+      <span class="stx-hint ms-2 text-muted">先「保存」再「测试」，失败会有具体错误提示</span>
+    </div>
+  </div>
+</div>
+
+<!-- 高危操作防护（P0-2） -->
+<div class="page-card">
+  <div class="card-section-title"><i class="bi bi-shield-lock"></i> 高危操作防护</div>
+  <p class="form-text-hint mb-2">开启后，<b>恢复执行、备份清理执行、删除任务、删除主机</b>等高危操作需要输入页面展示的 4 位验证码二次确认（验证码 5 分钟有效、一次性）。默认关闭，不影响现有自动化与脚本调用。</p>
+  <label class="stx-check"><input  type="checkbox" id="og_vc_enabled">高危操作需要验证码确认</label>
+  <label class="stx-check"><input  type="checkbox" id="og_restore_precheck">恢复前自动校验（预检通过才执行恢复）</label>
+    <div class="form-text-hint">提交恢复时自动检测：产物存在与完整性（sha256）、结构嗅探、恢复目标通道、恢复工具就绪、解包空间。检测到阻断项（产物缺失/损坏/校验不一致等）直接拦截本次恢复并弹报告；所有数据库类型统一生效。默认开启。</div>
+  <button class="stx-btn mt-2" id="ogSaveBtn"><i class="bi bi-save"></i> 保存安全设置</button>
+  <span class="stx-hint ms-2 text-muted" id="og_result"></span>
+</div>
+
+<!-- 备份存储安全：容器未挂卷 / 程序目录内 → 容器重建即丢备份（可一键迁移） -->
+<div class="page-card" id="storageSafetyCard">
+  <div class="card-section-title"><i class="bi bi-hdd-stack"></i> 备份存储安全</div>
+  <div class="stx-alert py-2 mb-2" id="ssAlert"><span id="ssMessage"></span></div>
+  <div class="row g-2 small">
+    <div class="col-md-6"><span class="text-muted">容器内路径：</span><code id="ssPath">-</code></div>
+    <div class="col-md-6"><span class="text-muted">宿主机路径：</span><code id="ssHostPath">-</code></div>
+    <div class="col-md-6"><span class="text-muted">现有产物：</span><span id="ssArtifacts">-</span></div>
+    <div class="col-md-6"><span class="text-muted">推荐启动参数：</span><code id="ssDockerFlag">-</code></div>
+  </div>
+  <div class="row g-2 align-items-end mt-2" id="ssFixRow">
+    <div class="col-md-5"><label class="stx-label small">迁移到已挂载目录</label><select class="stx-select stx-select--sm" id="ssTarget"></select></div>
+    <div class="col-md-3"><label class="stx-check" for="ssMove"><input  type="checkbox" id="ssMove" checked>一并搬移现有产物</label></div>
+    <div class="col-md-2"><button class="stx-btn stx-btn--sm stx-btn--block" id="ssMigrateBtn">执行迁移</button></div>
+    <div class="col-md-12"><span class="stx-hint text-muted" id="ssResult"></span></div>
+  </div>
+  <div class="d-flex align-items-center gap-2 mt-2">
+    <button class="stx-btn stx-btn--outline stx-btn--sm" type="button" onclick="resetStorageSafetyBanner()">
+      <i class="bi bi-bell"></i> 重新开启仪表看板安全提示
+    </button>
+    <span class="stx-hint text-muted" id="ssBannerState"></span>
+  </div>
+</div>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const T = (s) => (window.T ? window.T(s) : s);
+  if (!$("storageSafetyCard")) return;
+  async function loadSafety() {
+    try {
+      const r = await fetch("/api/system/storage-safety", { credentials: "same-origin" });
+      const d = await r.json();
+      $("ssPath").textContent = d.path || "-";
+      $("ssHostPath").textContent = d.host_path || "—";
+      const a = d.artifacts || {};
+      $("ssArtifacts").textContent = (a.count || 0) + " / " + (a.human || "0 B");
+      $("ssDockerFlag").textContent = d.docker_flag || "—";
+      $("ssMessage").textContent = d.message || "";
+      $("ssAlert").className = "alert py-2 mb-2 " +
+        (d.severity === "critical" ? "alert-danger"
+          : d.severity === "warning" ? "alert-warning" : "alert-success");
+      const sel = $("ssTarget");
+      sel.innerHTML = "";
+      (d.candidates || []).forEach(function (c) {
+        const o = document.createElement("option");
+        o.value = c.path;
+        o.textContent = c.path + "（" + T("可用") + " " + c.free_human + "）";
+        sel.appendChild(o);
+      });
+      if (!(d.candidates || []).length) $("ssFixRow").classList.add("d-none");
+      else $("ssFixRow").classList.remove("d-none");
+    } catch (e) { /* 评估失败不打扰 */ }
+  }
+  $("ssMigrateBtn").onclick = async function () {
+    const t = $("ssTarget").value;
+    if (!t) return;
+    if (!confirm(T("确认把备份目录迁移到该路径？") + "\n" + t)) return;
+    const btn = this;
+    btn.disabled = true;
+    try {
+      const r = await fetch("/api/system/storage-safety/migrate", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_root: t, move: $("ssMove").checked })
+      });
+      const d = await r.json();
+      if (!r.ok || d.success === false) throw Error(d.error || ("HTTP " + r.status));
+      $("ssResult").textContent = T("已迁移到") + " " + d.path + "（" +
+        T("搬移") + " " + (d.moved || []).length + " / " + T("跳过") + " " +
+        (d.failed || []).length + "）";
+      if (window.BKP && BKP.toast) BKP.toast(T("迁移完成"), "success");
+      loadSafety();
+    } catch (e) {
+      $("ssResult").textContent = T("迁移失败") + "：" + e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  loadSafety();
+})();
+</script>
+
+<!-- 源端资源保护 / 预测性调度（离线统计，零安装） -->
+<div class="page-card">
+  <div class="card-section-title"><i class="bi bi-cpu"></i> 源端资源保护与预测调度</div>
+  <p class="form-text-hint mb-2">
+    备份前经 <b>SSH 只读读取 /proc/stat</b> 采集源端 CPU（被管端零安装）。超过拒绝阈值直接拒绝并留失败记录；
+    落在降级区间自动把并行度降到 2 并注入限速；采集失败放行且如实标注。
+    按历史负载逐小时统计推荐最佳备份窗口，<b>纯离线统计，不依赖公网 LLM / embedding API</b>。
+  </p>
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="stx-check"><input  type="checkbox" id="sg_enabled">启用源端 CPU 保护</label>
+    </div>
+    <div class="col-md-2"><label class="stx-label small">拒绝阈值 %</label><input class="stx-input stx-input--sm" type="number" id="sg_block" min="1" max="100"></div>
+    <div class="col-md-2"><label class="stx-label small">降级阈值 %</label><input class="stx-input stx-input--sm" type="number" id="sg_throttle" min="1" max="100"></div>
+    <div class="col-md-2"><label class="stx-label small">限速 KB/s</label><input class="stx-input stx-input--sm" type="number" id="sg_kbps" min="0"></div>
+    <div class="col-md-1"><label class="stx-label small">并行度</label><input class="stx-input stx-input--sm" type="number" id="sg_parallel" min="1"></div>
+    <div class="col-md-2"><button class="stx-btn stx-btn--sm stx-btn--block" id="sgSaveBtn"><i class="bi bi-save"></i> 保存</button></div>
+  </div>
+  <div class="mt-3 border-top pt-2">
+    <label class="stx-label small">负载采样与最佳窗口（填任务 ID 可针对单任务；留空按全部主机统计）</label>
+    <div class="input-group input-group-sm">
+      <input class="stx-input" id="sg_task_id" placeholder="任务 ID（可选）">
+      <button class="stx-btn stx-btn--outline" type="button" id="sgSampleBtn">实时采样</button>
+      <button class="stx-btn stx-btn--outline" type="button" id="sgWindowBtn">推荐窗口</button>
+      <button class="stx-btn stx-btn--outline" type="button" id="sgApplyBtn">应用到任务调度</button>
+    </div>
+    <div class="stx-hint mt-1" id="sg_result">未采样</div>
+  </div>
+</div>
+
+<!-- 强口令策略（三员管理配套） -->
+<div class="page-card">
+  <div class="card-section-title"><i class="bi bi-shield-check"></i> 强口令策略（三员管理配套）</div>
+  <p class="form-text-hint mb-2">开启后，创建用户 / 重置密码 / 自助改密时强制校验：<b>长度 ≥ 8 位且包含大写字母、小写字母、数字</b>。账号级登录锁定已内置：连续失败 5 次锁定 15 分钟（自动解锁）。三员角色在「用户管理」页分配。</p>
+  <label class="stx-check"><input  type="checkbox" id="pp_enabled">启用强口令策略（≥8 位 + 大小写 + 数字）</label>
+  <button class="stx-btn mt-2" id="ppSaveBtn"><i class="bi bi-save"></i> 保存口令策略</button>
+  <span class="stx-hint ms-2 text-muted" id="pp_result"></span>
+</div>
+
+<!-- AI预测告警配置 -->
+<div class="page-card">
+  <div class="card-section-title"><i class="bi bi-robot"></i> AI预测告警配置</div>
+  <p class="form-text-hint mb-3">规则 + 轻量统计引擎预测备份失败 / 存储将满 / 链路劣化 / 演练超期 / RPO 突破风险。配置也可在「AI 预测告警」页面修改。</p>
+  <div class="row g-3">
+    <div class="col-md-3">
+      <label class="stx-check" for="ai_cfg_enabled"><input class="stx-switch" type="checkbox" id="ai_cfg_enabled" checked>启用 AI 预测</label>
+    </div>
+    <div class="col-md-3">
+      <label class="stx-label small">记录阈值（最低级别）</label>
+      <select class="stx-select stx-select--sm" id="ai_cfg_min_level">
+        <option value="low">low</option>
+        <option value="medium">medium</option>
+        <option value="high">high</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="stx-label small">自动通知级别</label>
+      <select class="stx-select stx-select--sm" id="ai_cfg_notify_on">
+        <option value="medium">medium</option>
+        <option value="high">high</option>
+        <option value="critical">critical</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="stx-label small">分析周期（小时）</label>
+      <input type="number" class="stx-input stx-input--sm" id="ai_cfg_interval" value="6" min="1">
+    </div>
+  </div>
+  <div class="mt-3">
+    <button class="stx-btn stx-btn--sm" id="saveAiConfigBtn">
+      <i class="bi bi-save me-1"></i>保存 AI 告警配置
+    </button>
+  </div>
+  <div class="stx-alert stx-alert--danger d-none mt-3" id="aiCfgError"></div>
+</div>
+
+<!-- AI模型接入配置 -->
+<div class="page-card">
+  <div class="card-section-title">
+    <i class="bi bi-cpu me-1"></i> AI模型接入配置
+    <span class="stx-badge ms-2" id="aiModelStatusBadge">未配置</span>
+  </div>
+  <p class="form-text-hint mb-3">配置远程大模型 API 或本地模型路径，启用后 AI 预测引擎将调用模型进行深度推理；未启用或模型调用失败时自动降级到规则引擎。</p>
+
+  <!-- 折叠开关 -->
+  <div class="mb-2">
+    <button class="stx-btn stx-btn--sm stx-btn--outline" type="button" data-bs-toggle="collapse" data-bs-target="#aiModelConfigCollapse" aria-expanded="false">
+      <i class="bi bi-chevron-expand me-1"></i>展开/折叠模型配置
+    </button>
+  </div>
+
+  <div class="collapse" id="aiModelConfigCollapse">
+    <div class="row g-3">
+      <div class="col-md-3">
+        <label class="stx-check" for="ai_model_enabled"><input class="stx-switch" type="checkbox" id="ai_model_enabled">启用模型推理</label>
+      </div>
+      <div class="col-md-3">
+        <label class="stx-label small">厂商</label>
+        <select class="stx-select stx-select--sm" id="ai_model_provider" onchange="toggleAiModelProviderFields()">
+          <option value="openai">OpenAI</option>
+          <option value="moma">中国移动 MoMA</option>
+          <option value="zhipu">智谱 Zhipu</option>
+          <option value="qwen">通义千问 Qwen</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="ollama">Ollama</option>
+          <option value="local">本地模型</option>
+          <option value="custom">自定义</option>
+        </select>
+      </div>
+      <div class="col-md-6 ai-model-remote-field">
+        <label class="stx-label small">端点 URL</label>
+        <input type="text" class="stx-input stx-input--sm" id="ai_model_endpoint" placeholder="如 https://api.openai.com 或 http://localhost:11434">
+      </div>
+      <div class="col-md-6 ai-model-remote-field">
+        <label class="stx-label small">API Key</label>
+        <input type="password" class="stx-input stx-input--sm" id="ai_model_api_key" placeholder="留空表示不修改已保存的密钥">
+        <div class="stx-hint"><span id="aiApiKeyStatus" class="text-muted">未设置</span></div>
+      </div>
+      <div class="col-md-6 ai-model-remote-field">
+        <label class="stx-label small">模型名</label>
+        <input type="text" class="stx-input stx-input--sm" id="ai_model_model_name" placeholder="如 gpt-4o-mini / claude-3-5-sonnet / qwen2.5:7b">
+        <div class="stx-hint" id="aiModelQuickSelect">
+          <span class="text-muted small">快速选择：</span>
+          <!-- 动态填充：由 JS 根据 provider_presets 渲染 -->
+        </div>
+      </div>
+      <div class="col-md-6 ai-model-local-field d-none">
+        <label class="stx-label small">本地模型路径</label>
+        <input type="text" class="stx-input stx-input--sm" id="ai_model_local_path" placeholder="如 /data/models/qwen2.5-7b">
+      </div>
+      <div class="col-md-3">
+        <label class="stx-label small">请求超时（秒）</label>
+        <input type="number" class="stx-input stx-input--sm" id="ai_model_timeout" value="30" min="10" max="120">
+      </div>
+      <div class="col-md-3">
+        <label class="stx-label small">最大输入字符</label>
+        <input type="number" class="stx-input stx-input--sm" id="ai_model_max_chars" value="8000" min="500" max="50000">
+      </div>
+      <div class="col-md-12">
+        <label class="stx-check mt-1 small" for="ai_model_bypass_proxy"><input  type="checkbox" id="ai_model_bypass_proxy" checked>
+            内网端点直连（不走系统代理）——推荐勾选
+          </label>
+          <div class="stx-hint small">
+            系统若配置了 HTTP_PROXY/HTTPS_PROXY，内网大模型端点常被代理拦截，表现为"同一份配置在其他机器可用、这台不可达"；勾选后内网/明文 http 端点一律直连。
+          </div>
+      </div>
+      <div class="col-md-12">
+        <label class="stx-label small">自定义提示词模板（可选，留空用默认模板）</label>
+        <textarea class="stx-textarea stx-input--sm" id="ai_model_prompt_template" rows="3" placeholder="可用占位符：{metric} {predicted_content} {basis_json} {details_json}"></textarea>
+      </div>
+      <div class="col-md-12 d-flex gap-2 align-items-center">
+        <button class="stx-btn stx-btn--sm" id="saveAiModelConfigBtn">
+          <i class="bi bi-save me-1"></i>保存模型配置
+        </button>
+        <button class="stx-btn stx-btn--outline stx-btn--sm" id="testAiModelBtn" type="button">
+          <i class="bi bi-plug me-1"></i>测试连接
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="stx-alert stx-alert--danger d-none mt-3" id="aiModelCfgError"></div>
+  <div class="stx-alert stx-alert--success d-none mt-3" id="aiModelTestResult"></div>
+  <div class="small text-muted d-none mt-1" id="aiModelTestHint"></div>
+</div>
+
+<!-- 存储池加密密钥 (KMS) -->
+<div class="page-card">
+  <div class="card-section-title">
+    <i class="bi bi-shield-lock me-1"></i> 存储池加密密钥（KMS）
+    <span class="stx-badge ms-2" id="poolCryptoStatusBadge">未启用</span>
+  </div>
+  <p class="form-text-hint mb-3">
+    配置 AES-256-GCM 存储池加密的主密钥来源。备份任务勾选「存储池加密」后，落盘产物以密文存储（参照白皮书 §2.6）。
+    支持两种来源：<b>本地密钥库</b>（平台托管主密钥，存于数据库，页面不回显明文）或 <b>外部 KMS</b>（运行时从 KMS 拉取主密钥）。
+    环境变量 <code>BACKUP_POOL_KEY</code> 优先级最高，会覆盖本页面配置。
+  </p>
+
+  <div class="row g-3">
+    <div class="col-md-3">
+      <label class="stx-label small">密钥来源</label>
+      <select class="stx-select stx-select--sm" id="pc_mode" onchange="togglePoolCryptoFields()">
+        <option value="local">本地密钥库</option>
+        <option value="kms">外部 KMS</option>
+      </select>
+    </div>
+
+    <!-- 本地密钥库 -->
+    <div class="col-md-9" id="pc_local_fields">
+      <label class="stx-label small">主密钥（明文填写一次，存库不回显）</label>
+      <input type="password" class="stx-input stx-input--sm" id="pc_pool_key"
+             placeholder="建议 ≥16 位随机字符串，如 openssl rand -hex 32">
+      <div class="stx-hint" id="pc_local_status">尚未保存</div>
+    </div>
+
+    <!-- KMS -->
+    <div class="col-md-12 d-none" id="pc_kms_fields">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="stx-label small">KMS 厂商</label>
+          <select class="stx-select stx-select--sm" id="pc_kms_provider">
+            <option value="custom">自托管 / 通用</option>
+            <option value="aws">AWS KMS</option>
+            <option value="aliyun">阿里云 KMS</option>
+            <option value="tencent">腾讯云 KMS</option>
+            <option value="vault">HashiCorp Vault</option>
+          </select>
+        </div>
+        <div class="col-md-5">
+          <label class="stx-label small">KMS Endpoint</label>
+          <input type="text" class="stx-input stx-input--sm" id="pc_kms_endpoint"
+                 placeholder="如 https://kms.your-intranet/decrypt">
+        </div>
+        <div class="col-md-4">
+          <label class="stx-label small">Key ID / 密钥句柄</label>
+          <input type="text" class="stx-input stx-input--sm" id="pc_kms_key_id" placeholder="如 alias/backup-pool-key">
+        </div>
+        <div class="col-md-4">
+          <label class="stx-label small">Access Key</label>
+          <input type="text" class="stx-input stx-input--sm" id="pc_kms_access_key">
+        </div>
+        <div class="col-md-4">
+          <label class="stx-label small">Secret</label>
+          <input type="password" class="stx-input stx-input--sm" id="pc_kms_secret" placeholder="留空表示不修改">
+        </div>
+        <div class="col-md-4">
+          <label class="stx-label small">本地回退主密钥</label>
+          <input type="password" class="stx-input stx-input--sm" id="pc_local_fallback_key"
+                 placeholder="KMS 不可达时回退（可选）">
+        </div>
+        <div class="col-12">
+          <button class="stx-btn stx-btn--outline stx-btn--sm" id="pcTestKmsBtn" type="button">
+            <i class="bi bi-plug me-1"></i>测试 KMS 连通性
+          </button>
+          <span class="stx-hint ms-2 text-muted" id="pc_kms_test_result"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 d-flex gap-2 align-items-center">
+      <button class="stx-btn stx-btn--sm" id="pcSaveBtn">
+        <i class="bi bi-save me-1"></i>保存加密密钥配置
+      </button>
+      <span class="stx-hint ms-2 text-muted" id="pc_save_result"></span>
+    </div>
+  </div>
+  <div class="stx-alert stx-alert--danger d-none mt-3" id="pcError"></div>
+</div>
+
+<!-- ===== 元数据库后端 ===== -->
+<div class="page-card">
+  <div class="card-section-title">
+    <i class="bi bi-database-gear me-1"></i> 元数据库
+    <span class="stx-badge ms-2" id="mdbBadge">检测中…</span>
+  </div>
+  <p class="form-text-hint mb-3">
+    平台自身元数据默认存于本机 SQLite（零依赖）。数据量大或需要 HA 时，可切换为 PostgreSQL / MySQL：
+    填入账号密码 → <b>测试连接</b> → <b>预检（建表+行数预览）</b> → <b>执行切换</b>（全量搬移并逐表校验，切换即热生效，重启后仍生效）。
+    原 SQLite 文件保留，可随时回切。
+  </p>
+  <div class="row g-3">
+    <div class="col-md-3">
+      <label class="stx-label small">目标后端</label>
+      <select class="stx-select stx-select--sm" id="mdb_backend">
+        <option value="postgresql">PostgreSQL</option>
+        <option value="mysql">MySQL / MariaDB</option>
+      </select>
+    </div>
+    <div class="col-md-3"><label class="stx-label small">主机</label>
+      <input class="stx-input stx-input--sm" id="mdb_host" value="127.0.0.1"></div>
+    <div class="col-md-2"><label class="stx-label small">端口</label>
+      <input class="stx-input stx-input--sm" id="mdb_port" value="5432"></div>
+    <div class="col-md-4"><label class="stx-label small">数据库名</label>
+      <input class="stx-input stx-input--sm" id="mdb_name" placeholder="如 aidbm（需已创建）"></div>
+    <div class="col-md-4"><label class="stx-label small">用户名</label>
+      <input class="stx-input stx-input--sm" id="mdb_user" autocomplete="off"></div>
+    <div class="col-md-4"><label class="stx-label small">密码</label>
+      <input class="stx-input stx-input--sm" id="mdb_password" type="password" autocomplete="new-password"></div>
+    <div class="col-md-4 d-flex align-items-end">
+      <label class="stx-check small"><input  type="checkbox" id="mdb_allow_missing">库不存在时自动创建（PG）</label>
+    </div>
+    <div class="col-12 d-flex gap-2 flex-wrap align-items-center">
+      <button class="stx-btn stx-btn--outline stx-btn--sm" id="mdbTestBtn" type="button">
+        <i class="bi bi-plug me-1"></i>测试连接
+      </button>
+      <button class="stx-btn stx-btn--outline stx-btn--sm" id="mdbPlanBtn" type="button">
+        <i class="bi bi-clipboard-check me-1"></i>预检（建表+行数预览）
+      </button>
+      <button class="stx-btn stx-btn--sm" id="mdbMigrateBtn" type="button">
+        <i class="bi bi-arrow-left-right me-1"></i>执行切换
+      </button>
+      <button class="stx-btn stx-btn--outline stx-btn--sm" id="mdbRollbackBtn" type="button">
+        <i class="bi bi-arrow-counterclockwise me-1"></i>回切 SQLite
+      </button>
+      <span class="stx-hint ms-2 text-muted" id="mdb_result"></span>
+    </div>
+    <div class="col-12">
+      <div class="stx-alert stx-alert--danger d-none mt-2" id="mdbError"></div>
+      <div class="small text-muted d-none mt-1" id="mdbPlanOut"></div>
+    </div>
+  </div>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const $ = (id) => document.getElementById(id);
+  const showErr = (msg) => {
+    const el = $("mdbError");
+    if (msg) { el.textContent = msg; el.classList.remove("d-none"); }
+    else { el.classList.add("d-none"); }
+  };
+  const setBusy = (busy) => {
+    ["mdbTestBtn", "mdbPlanBtn", "mdbMigrateBtn", "mdbRollbackBtn"].forEach(
+      (id) => { $(id).disabled = busy; });
+  };
+  const api = async (path, body) => {
+    const opt = { credentials: "include", headers: { "Content-Type": "application/json" } };
+    if (body) { opt.method = "POST"; opt.body = JSON.stringify(body); }
+    const r = await fetch(path, opt);
+    const j = await r.json();
+    if (!j.success && !j.error) j.error = "HTTP " + r.status;
+    return j;
+  };
+  const cfg = () => ({
+    backend: $("mdb_backend").value,
+    host: $("mdb_host").value.trim(),
+    port: $("mdb_port").value.trim(),
+    name: $("mdb_name").value.trim(),
+    user: $("mdb_user").value.trim(),
+    password: $("mdb_password").value,
+  });
+  // 初始状态
+  api("/api/meta-db/status").then((j) => {
+    if (!j.success) return;
+    const kind = j.backend || "sqlite";
+    const badge = $("mdbBadge");
+    badge.textContent = kind === "sqlite" ? "当前：SQLite（本机）" : `当前：${kind} ${j.host}:${j.port}/${j.name}`;
+    badge.className = "badge ms-2 " + (kind === "sqlite" ? "bg-secondary" : "bg-success");
+    if (j.backend && j.backend !== "sqlite") {
+      $("mdb_backend").value = j.backend === "postgresql" ? "postgresql" : "mysql";
+    }
+    if (j.drivers) {
+      const miss = [];
+      if (!j.drivers.postgresql) miss.push("PostgreSQL(psycopg2)");
+      if (!j.drivers.mysql) miss.push("MySQL(pymysql)");
+      if (miss.length) $("mdb_result").textContent = "驱动缺失：" + miss.join("、");
+    }
+  }).catch(() => {});
+  $("mdb_backend").addEventListener("change", () => {
+    $("mdb_port").value = $("mdb_backend").value === "postgresql" ? "5432" : "3306";
+  });
+  $("mdbTestBtn").addEventListener("click", async () => {
+    showErr(""); setBusy(true); $("mdb_result").textContent = "测试中…";
+    try { const j = await api("/api/meta-db/test", cfg());
+      $("mdb_result").textContent = j.success ? j.message : "";
+      if (!j.success) showErr(j.error);
+    } catch (e) { showErr("测试失败：" + e); } finally { setBusy(false); }
+  });
+  $("mdbPlanBtn").addEventListener("click", async () => {
+    showErr(""); setBusy(true); $("mdb_result").textContent = "预检中…";
+    $("mdbPlanOut").classList.add("d-none");
+    try { const j = await api("/api/meta-db/plan", cfg());
+      $("mdb_result").textContent = j.success ? "预检完成" : "";
+      if (j.success) {
+        const out = $("mdbPlanOut");
+        const lines = j.tables.slice(0, 60).map(
+          (t) => `${t.table}: 源 ${t.source} 行，目标表${t.target_exists ? "已存在" : "将创建"}`);
+        out.textContent = `共 ${j.table_count} 张表。` + lines.join("；");
+        out.classList.remove("d-none");
+      } else showErr(j.error);
+    } catch (e) { showErr("预检失败：" + e); } finally { setBusy(false); }
+  });
+  $("mdbMigrateBtn").addEventListener("click", async () => {
+    showErr("");
+    if (!confirm("将把元数据全量搬移到目标库并热切换（期间平台写入短暂阻塞）。确定继续？")) return;
+    setBusy(true); $("mdb_result").textContent = "切换中（数据量大时可能耗时较长，请勿关闭页面）…";
+    try { const j = await api("/api/meta-db/migrate", cfg());
+      if (j.success) {
+        $("mdb_result").textContent = `切换完成：${j.from} → ${j.to}，${(j.tables || []).length} 张表，共 ${j.total_rows} 行。`;
+        $("mdbBadge").textContent = `当前：${j.to}`;
+        $("mdbBadge").className = "badge ms-2 bg-success";
+      } else showErr(j.error);
+    } catch (e) { showErr("切换失败：" + e); } finally { setBusy(false); }
+  });
+  $("mdbRollbackBtn").addEventListener("click", async () => {
+    showErr("");
+    if (!confirm("回切前会先把当前后端数据全量搬回 SQLite 并校验。确定回切？")) return;
+    setBusy(true); $("mdb_result").textContent = "回切中…";
+    try { const j = await api("/api/meta-db/rollback", {});
+      if (j.success) {
+        $("mdb_result").textContent = `已回切到 SQLite：${(j.tables || []).length} 张表，共 ${j.total_rows} 行。`;
+        $("mdbBadge").textContent = "当前：SQLite（本机）";
+        $("mdbBadge").className = "badge ms-2 bg-secondary";
+      } else showErr(j.error);
+    } catch (e) { showErr("回切失败：" + e); } finally { setBusy(false); }
+  });
+});
+</script>
+
+<!-- ===== Webhooks 事件中心 ===== -->
+<div class="page-card">
+  <h6 style="font-size:var(--font-size-base);font-weight:600;color:var(--text-primary);margin-bottom:var(--space-md)">
+    <i class="bi bi-broadcast"></i> Webhooks 事件中心</h6>
+  <div class="row g-3">
+    <div class="col-md-8">
+      <label class="stx-label">推送地址（多个用逗号分隔）</label>
+      <input class="stx-input" id="wh_urls" placeholder="http://ops.example.com/hook,http://127.0.0.1:9000/hook">
+      <div class="stx-hint">事件：备份成功/失败、恢复、合成完成、克隆销毁、摆渡导入。POST JSON，含 X-BP-Signature（HMAC-SHA256）。</div>
+    </div>
+    <div class="col-md-4">
+      <label class="stx-label">签名密钥（可选）</label>
+      <input class="stx-input" id="wh_secret" type="password" placeholder="留空=不签名">
+    </div>
+  </div>
+  <div class="mt-3 d-flex gap-2">
+    <button class="stx-btn stx-btn--sm" id="whSaveBtn"><i class="bi bi-save"></i> 保存</button>
+    <button class="stx-btn stx-btn--sm stx-btn--outline" id="whTestBtn"><i class="bi bi-send"></i> 发送测试事件</button>
+    <span class="stx-hint ms-2 text-muted" id="wh_result"></span>
+  </div>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", async function () {
+  if (!document.getElementById("wh_urls")) return;
+  try {
+    const cfg = await (await fetch("/api/webhooks", { credentials: "include" })).json();
+    document.getElementById("wh_urls").value = cfg.urls || "";
+    const whSecret = document.getElementById("wh_secret");
+    whSecret.value = "";  // 服务端不再回显 HMAC 密钥，留空表示保持原值
+    whSecret.placeholder = cfg.has_secret ? "已配置，留空保持不变" : "可选：HMAC 签名密钥";
+  } catch (e) { /* 忽略 */ }
+  const save = async (test) => {
+    const body = {
+      urls: document.getElementById("wh_urls").value.trim(),
+      secret: document.getElementById("wh_secret").value.trim(),
+      test: !!test,
+    };
+    try {
+      const r = await (await fetch("/api/webhooks", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })).json();
+      document.getElementById("wh_result").textContent =
+        test ? ("测试事件送达端点数: " + (r.delivered ?? 0)) : "已保存";
+    } catch (e) {
+      document.getElementById("wh_result").textContent = "失败: " + e;
+    }
+  };
+  document.getElementById("whSaveBtn")?.addEventListener("click", () => save(false));
+  document.getElementById("whTestBtn")?.addEventListener("click", () => save(true));
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", async function () {
+  const cb = document.getElementById("og_vc_enabled");
+  if (!cb) return;
+  const pc = document.getElementById("og_restore_precheck");
+  try {
+    const cfg = await (await fetch("/api/op-guard/config", { credentials: "include" })).json();
+    cb.checked = !!cfg.verify_code_enabled;
+    if (pc) pc.checked = cfg.restore_auto_precheck !== false;
+  } catch (e) { /* 忽略，保持默认 */ }
+  document.getElementById("ogSaveBtn")?.addEventListener("click", async () => {
+    const res = document.getElementById("og_result");
+    try {
+      await (await fetch("/api/op-guard/config", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          verify_code_enabled: cb.checked,
+          restore_auto_precheck: pc ? !!pc.checked : true,
+        }),
+      })).json();
+      res.textContent = "已保存（验证码确认" + (cb.checked ? "开" : "关") +
+        "；恢复前自动校验" + (pc && pc.checked ? "开" : "关") + "）";
+      res.className = "stx-hint ms-2 text-success";
+    } catch (e) {
+      res.textContent = "保存失败: " + e;
+      res.className = "stx-hint ms-2 text-danger";
+    }
+  });
+});
+</script>
+<script>
+// 源端资源保护 / 离线负载周期学习（配置、采样、推荐窗口、应用到任务调度）
+document.addEventListener("DOMContentLoaded", function () {
+  const $ = (id) => document.getElementById(id);
+  const result = $("sg_result");
+  const say = (t, bad) => {
+    if (!result) return;
+    result.textContent = t;
+    result.className = "stx-hint mt-1 " + (bad ? "text-danger" : "text-success");
+  };
+  const load = async () => {
+    try {
+      const c = await (await fetch("/api/source-guard/config", { credentials: "include" })).json();
+      $("sg_enabled").checked = c.source_guard_enabled === "1";
+      $("sg_block").value = c.source_guard_block_pct;
+      $("sg_throttle").value = c.source_guard_throttle_pct;
+      $("sg_kbps").value = c.source_guard_throttle_kbps;
+      $("sg_parallel").value = c.source_guard_parallel;
+    } catch (e) { say("配置读取失败: " + e, true); }
+  };
+  $("sgSaveBtn")?.addEventListener("click", async () => {
+    try {
+      const r = await fetch("/api/source-guard/config", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source_guard_enabled: $("sg_enabled").checked,
+          source_guard_block_pct: Number($("sg_block").value),
+          source_guard_throttle_pct: Number($("sg_throttle").value),
+          source_guard_throttle_kbps: Number($("sg_kbps").value),
+          source_guard_parallel: Number($("sg_parallel").value),
+        }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || r.statusText);
+      say("已保存，后续备份按三层规则执行");
+    } catch (e) { say("保存失败: " + e, true); }
+  });
+  $("sgSampleBtn")?.addEventListener("click", async () => {
+    const tid = ($("sg_task_id").value || "").trim();
+    if (!tid) { say("实时采样需要先填任务 ID", true); return; }
+    try {
+      const r = await fetch("/api/source-guard/sample/" + encodeURIComponent(tid), {
+        method: "POST", credentials: "include" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || r.statusText);
+      const s = d.sample || {}, v = d.verdict || {};
+      say(`CPU ${s.cpu_pct ?? "-"}%（来源 ${s.source || "-"}）→ ${v.level || "-"}：${v.message || ""}`,
+          v.level === "block");
+    } catch (e) { say("采样失败: " + e, true); }
+  });
+  let recommended = "";
+  $("sgWindowBtn")?.addEventListener("click", async () => {
+    const tid = ($("sg_task_id").value || "").trim();
+    try {
+      const d = await (await fetch("/api/source-guard/window?task_id=" +
+        encodeURIComponent(tid), { credentials: "include" })).json();
+      if (!d.ok) { recommended = ""; say("暂无可用推荐：" + (d.reason || "样本不足"), true); return; }
+      recommended = d.cron;
+      say(`推荐窗口 ${String(d.best_hour).padStart(2, "0")}:00（平均 CPU ${d.avg_cpu_pct}%，样本 ${d.samples} 条，cron: ${d.cron}）`);
+    } catch (e) { say("推荐失败: " + e, true); }
+  });
+  $("sgApplyBtn")?.addEventListener("click", async () => {
+    const tid = ($("sg_task_id").value || "").trim();
+    if (!tid) { say("应用窗口需要先填任务 ID", true); return; }
+    try {
+      const r = await fetch("/api/source-guard/window/" + encodeURIComponent(tid) + "/apply", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(recommended ? { cron: recommended } : {}),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.reason || d.error || r.statusText);
+      say("已应用 " + d.cron_expr + " 并重载调度");
+    } catch (e) { say("应用失败: " + e, true); }
+  });
+  load();
+});
+</script>
+
+<!-- 并发配置 + 首次登录口令治理 -->
+<div class="page-card">
+  <div class="card-section-title"><i class="bi bi-speedometer2"></i> 并发与首次登录安全</div>
+  <div class="row g-3 align-items-start">
+    <div class="col-md-4">
+      <label class="stx-label small">同时执行的备份任务上限（1-64，缺省 2）</label>
+      <div class="d-flex gap-2">
+        <input type="number" min="1" max="64" class="stx-input stx-input--sm" id="cc_limit">
+        <button class="stx-btn stx-btn--sm" id="ccSaveBtn">保存</button>
+      </div>
+      <div class="stx-hint mt-1" id="cc_result"></div>
+    </div>
+    <div class="col-md-4">
+      <label class="stx-label small">全局出口带宽配额（KB/s，0 = 不限制）</label>
+      <div class="d-flex gap-2">
+        <input type="number" min="0" max="10485760" class="stx-input stx-input--sm" id="cc_bw">
+        <button class="stx-btn stx-btn--sm" id="bwSaveBtn">保存</button>
+      </div>
+      <div class="stx-hint mt-1" id="bw_result"></div>
+    </div>
+    <div class="col-md-4">
+      <label class="stx-label small">首次登录强制修改默认口令</label>
+      <label class="stx-check small" for="pcp_enabled"><input class="stx-switch" type="checkbox" id="pcp_enabled">启用后须先改密才能使用平台</label>
+      <button class="stx-btn stx-btn--outline stx-btn--sm mt-2" id="pcpSaveBtn">保存策略</button>
+      <div class="stx-hint mt-1" id="pcp_result"></div>
+    </div>
+    <div class="col-md-4">
+      <div class="small text-muted" id="cc_stats">队列状态加载中…</div>
+    </div>
+  </div>
+  <p class="form-text-hint mb-0 mt-2">关闭强制改密时，存量 admin/admin123 登录行为完全不变；
+    开启后仅影响 must_change_password=1 的账号。并发上限修改后无需重启，下一次任务提交即生效。</p>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", async function () {
+  const $s = (id) => document.getElementById(id);
+  async function loadSec() {
+    try {
+      const r = await (await fetch("/api/system/concurrency", { credentials: "include" })).json();
+      if ($s("cc_limit")) $s("cc_limit").value = r.max_concurrent_backups || 2;
+      if ($s("cc_bw")) $s("cc_bw").value = r.global_bandwidth_kbps || 0;
+      const st = r.stats || {};
+      if ($s("cc_stats")) $s("cc_stats").textContent =
+        "当前上限 " + (r.max_concurrent_backups || 2) + " · 队列中 " + (st.submitted || 0) +
+        " 个 · 线程池 " + (st.executor_workers || 0) + " 线程" +
+        (r.env_override ? " · 环境变量覆盖为 " + r.env_override : "");
+    } catch (e) { /* 保持默认展示 */ }
+    try {
+      const p = await (await fetch("/api/rbac/password-change-policy", { credentials: "include" })).json();
+      if ($s("pcp_enabled")) $s("pcp_enabled").checked = !!p.enabled;
+      if ($s("pcp_result") && p.default_password_in_use)
+        $s("pcp_result").textContent = "内置超管仍在使用出厂默认口令，建议开启并立即修改";
+    } catch (e) { /* 非超管无权限读取，忽略 */ }
+  }
+  loadSec();
+  $s("ccSaveBtn")?.addEventListener("click", async () => {
+    const res = $s("cc_result");
+    try {
+      const r = await (await fetch("/api/system/concurrency", {
+        method: "PUT", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ max_concurrent_backups: Number($s("cc_limit").value) }),
+      })).json();
+      res.textContent = r.error ? ("保存失败: " + r.error)
+        : ("已保存，实际生效上限 " + r.effective + "（无需重启）");
+      res.className = "stx-hint mt-1 " + (r.error ? "text-danger" : "text-success");
+      loadSec();
+    } catch (e) { res.textContent = "保存失败: " + e; }
+  });
+  $s("bwSaveBtn")?.addEventListener("click", async () => {
+    const res = $s("bw_result");
+    try {
+      const r = await (await fetch("/api/system/concurrency", {
+        method: "PUT", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          max_concurrent_backups: Number($s("cc_limit").value) || 2,
+          global_bandwidth_kbps: Number($s("cc_bw").value) || 0,
+        }),
+      })).json();
+      res.textContent = r.error ? ("保存失败: " + r.error)
+        : (r.global_bandwidth_kbps
+            ? ("已启用全局配额 " + r.global_bandwidth_kbps + " KB/s，多任务按权重公平分配")
+            : "已关闭全局配额，按各任务自身限速执行");
+      res.className = "stx-hint mt-1 " + (r.error ? "text-danger" : "text-success");
+      loadSec();
+    } catch (e) { res.textContent = "保存失败: " + e; }
+  });
+  $s("pcpSaveBtn")?.addEventListener("click", async () => {
+    const res = $s("pcp_result");
+    try {
+      const r = await (await fetch("/api/rbac/password-change-policy", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: $s("pcp_enabled").checked }),
+      })).json();
+      res.textContent = r.error ? ("保存失败: " + r.error)
+        : ("已保存：" + (r.enabled ? "首次登录须先改密" : "恢复默认兼容行为"));
+      res.className = "stx-hint mt-1 " + (r.error ? "text-danger" : "text-success");
+    } catch (e) { res.textContent = "保存失败: " + e; }
+  });
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", async function () {
+  const cb = document.getElementById("pp_enabled");
+  if (!cb) return;
+  try {
+    const cfg = await (await fetch("/api/rbac/password-policy", { credentials: "include" })).json();
+    cb.checked = !!cfg.enabled;
+  } catch (e) { /* 忽略，保持默认关 */ }
+  document.getElementById("ppSaveBtn")?.addEventListener("click", async () => {
+    const res = document.getElementById("pp_result");
+    try {
+      const r = await (await fetch("/api/rbac/password-policy", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: cb.checked }),
+      })).json();
+      res.textContent = r.error ? ("保存失败: " + r.error)
+        : ("已保存，新密码" + (cb.checked ? "须 ≥8 位且含大小写字母与数字" : "不再强制复杂度"));
+      res.className = "stx-hint ms-2 " + (r.error ? "text-danger" : "text-success");
+    } catch (e) {
+      res.textContent = "保存失败: " + e;
+      res.className = "stx-hint ms-2 text-danger";
+    }
+  });
+});
+</script>
+<!-- AccessKey免密认证（P2） -->
+<div class="page-card">
+  <div class="card-section-title"><i class="bi bi-key"></i> AccessKey免密认证</div>
+  <p class="form-text-hint mb-2">密码周期轮换环境的外部系统接入：创建 AK/SK 对后，请求头携带
+    <code>X-AK-Access-Key</code> / <code>X-AK-Timestamp</code> / <code>X-AK-Signature</code>
+    （签名 = hex(HMAC-SHA256(SK, "METHOD\npath\ntimestamp"))，±300 秒防重放）即可调用全部 API，SK 不上网可随时吊销。</p>
+  <div class="row g-2 align-items-end mb-2">
+    <div class="col-md-4"><input class="stx-input stx-input--sm" id="ak_name" placeholder="名称（如 CI 平台）"></div>
+    <div class="col-md-3"><button class="stx-btn stx-btn--sm" id="akCreateBtn"><i class="bi bi-plus-lg"></i> 生成 AK/SK</button></div>
+  </div>
+  <div class="stx-alert stx-alert--success d-none" id="akCreated"></div>
+  <div class="table-responsive"><table class="stx-table stx-table--compact mb-0">
+    <thead><tr><th>#</th><th>名称</th><th>AccessKey</th><th>状态</th><th>最近使用</th><th>操作</th></tr></thead>
+    <tbody id="akTbody"><tr><td colspan="6" class="text-muted">加载中…</td></tr></tbody>
+  </table></div>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  async function loadAK() {
+    try {
+      const r = await (await fetch("/api/access-keys", { credentials: "include" })).json();
+      const rows = r.data || [];
+      document.getElementById("akTbody").innerHTML = rows.length ? rows.map((k) =>
+        "<tr><td>" + k.id + "</td><td>" + esc(k.name) + "</td><td><code>" + esc(k.access_key) +
+        "</code></td><td>" + (k.revoked ? '<span class="stx-badge stx-badge--outline">已吊销</span>'
+          : '<span class="stx-badge stx-badge--success-outline">启用</span>') + "</td><td class=\"text-muted\">" +
+        esc((k.last_used_at || "").slice(0, 19)) + '</td><td>' +
+        (k.revoked ? "" : '<button class="stx-btn stx-btn--danger-outline stx-btn--sm" onclick="revokeAK(' + k.id + ')">吊销</button>') +
+        "</td></tr>").join("") : '<tr><td colspan="6" class="text-muted">暂无 AccessKey</td></tr>';
+    } catch (e) {
+      document.getElementById("akTbody").innerHTML = '<tr><td colspan="6" class="text-muted">加载失败（需安全保密管理权限）</td></tr>';
+    }
+  }
+  window.revokeAK = async function (id) {
+    if (!confirm("确认吊销该 AccessKey？使用它的外部系统将立即失去访问能力。")) return;
+    await fetch("/api/access-keys/" + id + "/revoke", { method: "POST", credentials: "include" });
+    loadAK();
+  };
+  document.getElementById("akCreateBtn")?.addEventListener("click", async () => {
+    const box = document.getElementById("akCreated");
+    try {
+      const r = await (await fetch("/api/access-keys", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: document.getElementById("ak_name").value.trim() }),
+      })).json();
+      if (!r.success) { box.className = "stx-alert stx-alert--danger"; box.textContent = r.message || "创建失败"; return; }
+      box.className = "stx-alert stx-alert--success";
+      box.innerHTML = "<b>请立即保存（仅此一次展示）</b><br>AccessKey: <code>" + esc(r.data.access_key) +
+        "</code><br>SecretKey: <code>" + esc(r.data.secret_key) + "</code>";
+      loadAK();
+    } catch (e) { box.className = "stx-alert stx-alert--danger"; box.textContent = "创建失败: " + e; }
+  });
+  loadAK();
+});
+</script>
+
+<!-- SNMP 告警对接（P2） -->
+<div class="page-card">
+  <div class="card-section-title"><i class="bi bi-broadcast-pin"></i> SNMP Trap告警对接</div>
+  <p class="form-text-hint mb-2">启用后所有告警事件（备份失败/恢复完成/链路劣化等）同步发 SNMPv2c trap 到网管平台（Zabbix/NMS）。纯标准库实现零依赖；UDP fire-and-forget 不阻塞告警链路。</p>
+  <div class="row g-2 align-items-end">
+    <div class="col-md-2"><label class="stx-check"><input class="stx-switch" type="checkbox" id="snmp_enabled">启用</label></div>
+    <div class="col-md-3"><label class="stx-label small">网管地址</label>
+      <input class="stx-input stx-input--sm" id="snmp_target" placeholder="如 10.0.0.8 / nms.corp.local"></div>
+    <div class="col-md-1"><label class="stx-label small">端口</label>
+      <input class="stx-input stx-input--sm" id="snmp_port" value="162"></div>
+    <div class="col-md-2"><label class="stx-label small">Community</label>
+      <input class="stx-input stx-input--sm" id="snmp_community" value="public"></div>
+    <div class="col-md-2"><label class="stx-label small">企业 OID</label>
+      <input class="stx-input stx-input--sm" id="snmp_enterprise" value="1.3.6.1.4.1.60000"></div>
+    <div class="col-md-2 text-end">
+      <button class="stx-btn stx-btn--sm" id="snmpSaveBtn">保存</button>
+      <button class="stx-btn stx-btn--outline stx-btn--sm" id="snmpTestBtn">发测试 Trap</button>
+    </div>
+  </div>
+  <span class="stx-hint text-muted" id="snmp_result"></span>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const $ = (id) => document.getElementById(id);
+  fetch("/api/snmp/config", { credentials: "include" }).then(r => r.json()).then((d) => {
+    const c = (d.data || {});
+    $("snmp_enabled").checked = !!c.enabled;
+    $("snmp_target").value = c.target || "";
+    $("snmp_port").value = c.port || 162;
+    $("snmp_community").value = c.community || "public";
+    $("snmp_enterprise").value = c.enterprise || "1.3.6.1.4.1.60000";
+  }).catch(() => {});
+  const payload = () => ({
+    enabled: $("snmp_enabled").checked, target: $("snmp_target").value.trim(),
+    port: parseInt($("snmp_port").value) || 162, community: $("snmp_community").value.trim() || "public",
+    enterprise: $("snmp_enterprise").value.trim() || "1.3.6.1.4.1.60000",
+  });
+  $("snmpSaveBtn")?.addEventListener("click", async () => {
+    const r = await (await fetch("/api/snmp/config", {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()),
+    })).json();
+    $("snmp_result").textContent = r.success ? "已保存" : (r.message || "保存失败");
+    $("snmp_result").className = "stx-hint " + (r.success ? "text-success" : "text-danger");
+  });
+  $("snmpTestBtn")?.addEventListener("click", async () => {
+    const r = await (await fetch("/api/snmp/test", {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()),
+    })).json();
+    $("snmp_result").textContent = r.success
+      ? ("测试 trap 已发出（" + (r.data.bytes || 0) + " 字节 → " + (r.data.target || "") + "），请在网管侧确认接收")
+      : ("发送失败: " + (r.message || (r.data || {}).detail || "未知"));
+    $("snmp_result").className = "stx-hint " + (r.success ? "text-success" : "text-danger");
+  });
+  // 版本切换（社区版 / 专业版·未授权体验）：保存后刷新以更新徽标与配额展示
+  document.getElementById("licEditionSave")?.addEventListener("click", async () => {
+    const sel = document.getElementById("licEditionSelect");
+    const btn = document.getElementById("licEditionSave");
+    if (!sel) return;
+    btn.disabled = true;
+    try {
+      const r = await fetch("/api/system/license/edition", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ edition: sel.value }),
+      });
+      let d = {};
+      try { d = await r.json(); } catch (e) { /* 非 JSON */ }
+      if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+      alert((d.note || "版本已保存") + "\n\n页面将刷新以应用新徽标。");
+      location.reload();
+    } catch (e) {
+      alert("切换版本失败：" + (e && e.message ? e.message : e));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+});
+</script>
+
+<script>
+/* 品牌设置：Logo 上传 / 文字保存（图片存 instance/brand，文字存 system_config） */
+document.addEventListener("DOMContentLoaded", function () {
+  const $ = (id) => document.getElementById(id);
+  const API = "/api/brand";
+  const MAX = 2 * 1024 * 1024;
+
+  function msg(text, ok) {
+    const el = $("brandMsg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "small " + (ok ? "text-success" : "text-danger");
+  }
+
+  function setPreview(kind, url) {
+    const cap = kind === "login" ? "Login" : "Sidebar";
+    const img = $("brand" + cap + "Preview");
+    const empty = $("brand" + cap + "Empty");
+    const resetBtn = $("brand" + cap + "Reset");
+    if (!img || !empty) return;
+    if (url) {
+      img.src = url;
+      img.classList.remove("d-none");
+      empty.classList.add("d-none");
+      if (resetBtn) resetBtn.disabled = false;
+    } else {
+      img.removeAttribute("src");
+      img.classList.add("d-none");
+      empty.classList.remove("d-none");
+      if (resetBtn) resetBtn.disabled = true;
+    }
+  }
+
+  function counter(inputId, countId) {
+    const i = $(inputId), c = $(countId);
+    if (i && c) c.textContent = (i.value || "").length + " / 32";
+  }
+
+  function applyBrand(b) {
+    if (!b) return;
+    setPreview("login", b.login_logo);
+    setPreview("sidebar", b.sidebar_logo);
+    const d = b.defaults || {};
+    const ni = $("brandNameInput"), ti = $("brandTitleInput");
+    // 输入框只回显"已自定义"的值；默认值放 placeholder（与参考交互一致）
+    if (ni) ni.value = (b.name && b.name !== d.name) ? b.name : "";
+    if (ti) ti.value = (b.title && b.title !== d.title) ? b.title : "";
+    if (ni) ni.placeholder = "默认 " + (d.name || "AIDBM");
+    if (ti) ti.placeholder = "默认 " + (d.title || "仪表看板");
+    counter("brandNameInput", "brandNameCount");
+    counter("brandTitleInput", "brandTitleCount");
+  }
+
+  function loadBrand() {
+    fetch(API, { credentials: "include" })
+      .then((r) => r.json())
+      .then((j) => { if (j && j.success) applyBrand(j.data); })
+      .catch(() => msg("品牌设置读取失败", false));
+  }
+
+  async function upload(kind, file) {
+    if (!file) return;
+    if (file.size > MAX) { msg("图片超过 2MB 上限（当前 " + (file.size / 1024 / 1024).toFixed(2) + " MB）", false); return; }
+    if (!/^image\/(png|jpeg|webp)$/i.test(file.type || "")) { msg("仅支持 PNG / JPG / WEBP 格式", false); return; }
+    const fd = new FormData();
+    fd.append("kind", kind);
+    fd.append("file", file);
+    msg("上传中…", true);
+    try {
+      const r = await (await fetch(API + "/logo", { method: "POST", body: fd, credentials: "include" })).json();
+      if (!r.success) { msg(r.message || "上传失败", false); return; }
+      applyBrand((r.data || {}).brand);
+      msg((r.message || "已上传") + "（刷新页面后生效）", true);
+      if (window.BKP && BKP.toast) BKP.toast(r.message || "已上传", "success");
+    } catch (e) {
+      msg("上传失败: " + e.message, false);
+    }
+  }
+
+  async function resetLogo(kind) {
+    if (!window.confirm("确定恢复为内置默认 Logo？")) return;
+    try {
+      const r = await (await fetch(API + "/logo?kind=" + encodeURIComponent(kind),
+        { method: "DELETE", credentials: "include" })).json();
+      if (!r.success) { msg(r.message || "恢复失败", false); return; }
+      applyBrand((r.data || {}).brand);
+      msg((r.message || "已恢复默认") + "（刷新页面后生效）", true);
+    } catch (e) {
+      msg("恢复失败: " + e.message, false);
+    }
+  }
+
+  async function saveText() {
+    const ni = $("brandNameInput"), ti = $("brandTitleInput");
+    try {
+      const r = await (await fetch(API + "/text", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: ni ? ni.value : null, title: ti ? ti.value : null }),
+      })).json();
+      if (!r.success) { msg(r.message || "保存失败", false); return; }
+      applyBrand((r.data || {}).brand);
+      msg((r.message || "已保存") + "（刷新页面后生效）", true);
+      if (window.BKP && BKP.toast) BKP.toast("品牌文字已保存", "success");
+    } catch (e) {
+      msg("保存失败: " + e.message, false);
+    }
+  }
+
+  async function resetText() {
+    if (!window.confirm("确定恢复默认品牌文字？")) return;
+    try {
+      const r = await (await fetch(API + "/text", { method: "DELETE", credentials: "include" })).json();
+      if (!r.success) { msg(r.message || "恢复失败", false); return; }
+      applyBrand((r.data || {}).brand);
+      msg(r.message || "已恢复默认", true);
+    } catch (e) {
+      msg("恢复失败: " + e.message, false);
+    }
+  }
+
+  document.querySelectorAll("[data-brand-pick]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const kind = btn.getAttribute("data-brand-pick");
+      const input = $(kind === "login" ? "brandLoginFile" : "brandSidebarFile");
+      if (input) { input.value = ""; input.click(); }
+    });
+  });
+  document.querySelectorAll("[data-brand-reset]").forEach((btn) => {
+    btn.addEventListener("click", () => resetLogo(btn.getAttribute("data-brand-reset")));
+  });
+  ["brandLoginFile", "brandSidebarFile"].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("change", () => {
+      const kind = id === "brandLoginFile" ? "login" : "sidebar";
+      upload(kind, el.files && el.files[0]);
+    });
+  });
+  ["brandNameInput", "brandTitleInput"].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("input", () => counter(id, id === "brandNameInput" ? "brandNameCount" : "brandTitleCount"));
+  });
+  if ($("brandSaveTextBtn")) $("brandSaveTextBtn").addEventListener("click", saveText);
+  if ($("brandResetTextBtn")) $("brandResetTextBtn").addEventListener("click", resetText);
+
+  if ($("brandCard")) loadBrand();
+});
+</script>
+
+<!-- 功能项与权限：按需启用 + 权限分离（内容由下方脚本渲染） -->
+<div class="page-card">
+  <div class="card-section-title">
+    <i class="bi bi-toggles me-1"></i> 功能项与权限
+  </div>
+  <div id="faRoot"></div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<!-- 必须在 base.html 的 bkp-core.js 之后加载：本脚本依赖 BKP.api / BKP.esc -->
+<script src="/static/js/feature_access.js?v=2026120461"></script>
+<script>
+/* 数据安全摘要：证明这条防线作用在整个平台，而不是一个可选模块 */
+(function () {
+  async function fillSecurity() {
+    var box = document.getElementById("secSummary");
+    if (!box) return;
+    try {
+      if (!window.BKP || !BKP.api) throw new Error("BKP 未就绪");
+      var s = await BKP.api("GET", "/api/ransomware/summary");
+      var c = s.coverage || {};
+      var cell = function (label, val, sub) {
+        return '<div class="col-6 col-md-3"><div class="p-2 border rounded h-100">' +
+          '<div class="text-muted">' + BKP.esc(label) + '</div>' +
+          '<div class="fs-6 fw-semibold">' + BKP.esc(String(val)) + '</div>' +
+          (sub ? '<div class="text-muted" style="font-size:.72rem">' + BKP.esc(sub) + '</div>' : '') +
+          '</div></div>';
+      };
+      box.innerHTML =
+        cell("已检测备份", c.scanned || 0, "覆盖 " + (c.coverage_pct || 0) + "%（共 " + (c.records || 0) + " 条）") +
+        cell("受保护任务", c.tasks || 0, "全部任务自动生效") +
+        cell("可疑 / 隔离", (s.suspect || 0) + " / " + (s.quarantined || 0), "需人工复核") +
+        cell("可信恢复点", s.trusted_points || 0, "每任务至少 1 个") +
+        '<div class="col-12 mt-1 text-muted" style="font-size:.72rem">' +
+        "恢复安全门：" + ((c.gates || {}).restore_gate ? "已启用" : "未启用") +
+        " · 备份后自动检测：" + ((c.gates || {}).backup_auto_scan ? "已启用" : "未启用") +
+        " · 产物不可变：" + ((c.gates || {}).fs_immutable ? "已启用" : "未启用（需 chattr +i 能力）") +
+        "</div>";
+    } catch (e) {
+      box.innerHTML = '<div class="col-12 text-muted">无法获取安全态势：' +
+        BKP.esc(String((e && e.message) || e)) + "</div>";
+    }
+  }
+  document.addEventListener("DOMContentLoaded", fillSecurity);
+})();
+</script>
+{% endblock %}

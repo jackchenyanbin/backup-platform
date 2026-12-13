@@ -1,0 +1,288 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <div>
+    <div class="page-title">备份记录</div>
+    <div class="page-sub">数据库 · 文件 · 对象存储 · 操作系统 · 虚拟化 · 网络设备 · AI 的统一备份记录目录；支持 PITR / 对象级 / 副本克隆</div>
+  </div>
+  <div>
+    <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="refreshRecords()" title="刷新"><i class="bi bi-arrow-clockwise"></i> 刷新</button>
+    <div class="stx-btn-group" role="group">
+      <button class="stx-btn stx-btn--outline" onclick="exportRecords('csv')" title="CSV 导出"><i class="bi bi-filetype-csv"></i> CSV</button>
+      <button class="stx-btn stx-btn--outline" onclick="exportRecords('xlsx')" title="Excel 报表"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+      <button class="stx-btn stx-btn--outline" onclick="exportRecords('docx')" title="Word 报告"><i class="bi bi-file-earmark-word"></i> Word</button>
+      <button class="stx-btn stx-btn--outline" onclick="exportRecords('pdf')" title="PDF 报告"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
+    </div>
+    <input type="text" class="stx-input d-inline-block w-auto" id="recordSearch" placeholder="搜索业务系统 / IP…">
+    <!-- 备份类型：对象存储 / 网络存储 / 网络设备 / 操作系统 / 虚机平台 / 容器集群 / AI 模型 / 知识库
+         各页的备份记录统一在这里按类型查看（2026-12-04 用户要求） -->
+    <select class="stx-select d-inline-block w-auto" id="recordTypeFilter" title="按备份类型筛选：库表数据=所有数据库类型；其余为对应负载类型">
+      <option value="">全部类型</option>
+      <option value="db">库表数据</option>
+      <option value="file">文件目录</option>
+      <option value="object_storage">对象存储</option>
+      <option value="nas">网络存储</option>
+      <option value="netdev">网络设备</option>
+      <option value="os">操作系统</option>
+      <option value="vm">虚机平台</option>
+      <option value="container">容器集群</option>
+      <option value="ai">AI 模型</option>
+      <option value="rag">知识库</option>
+      <option value="tape">磁带介质</option>
+    </select>
+    <select class="stx-select d-inline-block w-auto" id="filterTask">
+      <option value="">全部任务</option>
+    </select>
+    <select class="stx-select d-inline-block w-auto" id="recordStatusFilter">
+      <option value="">全部状态</option>
+      <option value="success">仅成功</option>
+      <option value="failed">仅失败</option>
+      <option value="running">运行中</option>
+      <option value="cancelled">已停止</option>
+    </select>
+    <span class="text-muted small" id="recordSelCount">已选 0 项</span>
+  </div>
+</div>
+<div id="policyFilterBar" class="stx-alert stx-alert--info py-2 mb-3 d-flex justify-content-between align-items-center d-none">
+  <span><i class="bi bi-funnel-fill"></i> 当前按保护策略过滤：<strong id="policyFilterName">—</strong></span>
+  <button class="stx-btn stx-btn--sm stx-btn--outline" onclick="clearPolicyFilter()">清除过滤</button>
+</div>
+<!-- 「校验」列原理说明（可折叠，默认收起） -->
+<div class="stx-alert border py-2 mb-3 small">
+  <a class="text-decoration-none" data-bs-toggle="collapse" href="#verifyHelp" role="button"
+     aria-expanded="false" aria-controls="verifyHelp" title="展开/收起">
+    <i class="bi bi-question-circle"></i> 「校验」列到底验了什么？——备份后自动校验原理（点开查看）
+  </a>
+  <div class="collapse mt-2" id="verifyHelp">
+    <div class="text-muted" style="line-height:1.9">
+      每次备份成功后，平台会自动对产物做两级校验（无需人工触发），结果写入该记录的
+      <code>verified</code> 与 <code>verify_msg</code>，鼠标悬停「校验✓」徽章即可看到本次结论原文。
+      <ol class="mb-2 mt-1">
+        <li>
+          <b>L1 完整性（校验和）</b>：计算产物 <code>sha256</code> 并落库（超过约 2GB 的大文件会跳过，
+          避免全量哈希拖慢备份主流程）；再与<b>同任务上一条成功记录</b>的校验和比对——
+          若完全一致，结论里会标注 <i>“与上次一致（疑似源未变更）”</i>，
+          用来发现“备份任务一直在跑成功、但源数据其实没变化”的假象。
+        </li>
+        <li>
+          <b>L2 可用性（产物头探测）</b>：按数据库类型读取产物头部若干字节做格式识别——
+          gzip / zstd 压缩魔数；MySQL 的 <code>-- MySQL dump</code>、<code>CREATE</code>、<code>INSERT</code> 关键字；
+          PostgreSQL 的 <code>PostgreSQL</code> / <code>pg_dump</code> 标记等；
+          其它类型则至少确认产物存在、非空、可读。识别失败不会把成功备份判成失败，但会如实写入结论。
+        </li>
+      </ol>
+      <b>它不做什么（重要）</b>：这是<b>产物级</b>校验，证明“备份文件生成且格式可识别”，
+      <b>不等于真的把数据恢复了一遍</b>。要验证“能不能真的恢复出来”，请用：
+      <ul class="mb-1">
+        <li><b>恢复校验</b>页：按策略分级检查备份产物与隔离副本查询，未完成实启验证时显示部分通过；</li>
+        <li><b>克隆服务</b>：把备份拉起为虚拟数据库（VDB）供真实查询验证；</li>
+        <li><b>数据恢复</b>页：直接恢复到指定目标库并核对行数。</li>
+      </ul>
+      校验未通过时不会删除备份，记录照常保留，只是没有绿色「校验✓」，可点“日志”查看失败原因。
+    </div>
+  </div>
+</div>
+
+<div class="page-card">
+  <div class="table-responsive" style="flex:1">
+    <table class="stx-table align-middle mb-0">
+      <thead><tr>
+        <th style="width:36px"><input type="checkbox" class="stx-checkbox" id="recordSelAll" title="全选/全不选（当前页）"></th>
+        <th>#</th><th>业务系统</th><th>备份 IP</th><th>数据库类型</th>
+        <th title="本条记录实际使用的备份方式：物理备份（数据文件/备份片级）/ 逻辑备份（导出 SQL、dmp 等）/ 自定义脚本 / 文件备份等">备份方式</th>
+        <th>备份时间</th><th>耗时</th>
+        <th>状态</th><th>大小</th>
+        <th title="备份完成后自动执行的产物级校验：L1 校验和完整性与历史比对 + L2 产物格式头探测（详见表格上方说明）">
+          校验 <i class="bi bi-question-circle text-muted"></i>
+        </th>
+        <th>CDC 基线</th>
+        <th class="text-end">操作</th>
+      </tr></thead>
+      <tbody id="recordTable"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 备份日志查看 模态框（失败记录可点，详情展示 message/路径/校验） -->
+<dialog class="stx-modal stx-modal--lg" id="recordLogModal">
+  
+    
+      <div class="stx-modal-head">
+        <h5 class="stx-modal-title"><i class="bi bi-file-text"></i> 备份任务日志</h5>
+        <button type="button" class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="stx-modal-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-3"><div class="border rounded p-2 bg-light"><div class="text-muted small">任务</div><div id="rl_task" class="fw-bold"></div></div></div>
+          <div class="col-md-2"><div class="border rounded p-2 bg-light"><div class="text-muted small">类型</div><div id="rl_backup_type" class="fw-bold"></div></div></div>
+          <div class="col-md-2"><div class="border rounded p-2 bg-light"><div class="text-muted small">数据库</div><div id="rl_db_type" class="fw-bold"></div></div></div>
+          <div class="col-md-2"><div class="border rounded p-2 bg-light"><div class="text-muted small">状态</div><div id="rl_status" class="fw-bold"></div></div></div>
+          <div class="col-md-3"><div class="border rounded p-2 bg-light"><div class="text-muted small">大小</div><div id="rl_size" class="fw-bold"></div></div></div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-6"><div class="border rounded p-2 bg-light"><div class="text-muted small">开始时间</div><div id="rl_started_at" class="font-monospace small"></div></div></div>
+          <div class="col-md-6"><div class="border rounded p-2 bg-light"><div class="text-muted small">完成时间</div><div id="rl_finished_at" class="font-monospace small"></div></div></div>
+        </div>
+        <div class="mb-3">
+          <label class="stx-label fw-bold"><i class="bi bi-exclamation-triangle text-danger"></i> 错误信息 / 结果说明</label>
+          <pre class="stx-textarea font-monospace small" id="rl_message" style="min-height:140px; max-height:400px; overflow:auto; white-space:pre-wrap; word-break:break-all;"></pre>
+          <button class="stx-btn stx-btn--sm stx-btn--outline mt-1" onclick="copyText(document.getElementById('rl_message').textContent).then(()=>BKP.toast('已复制到剪贴板','success')).catch(()=>BKP.toast('复制失败（浏览器限制），请手动选择复制','warning'))"><i class="bi bi-clipboard"></i> 复制日志</button>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-12"><div class="border rounded p-2 bg-light"><div class="text-muted small">备份文件路径</div><div id="rl_backup_path" class="font-monospace small"></div><div id="rl_path_hint" class="small mt-1 d-none"></div></div></div>
+        </div>
+        <div class="row g-3 mt-1">
+          <div class="col-md-6"><div class="border rounded p-2 bg-light"><div class="text-muted small">SHA256 校验和</div><div id="rl_checksum" class="font-monospace small text-truncate"></div></div></div>
+          <div class="col-md-3"><div class="border rounded p-2 bg-light"><div class="text-muted small">CDC 基线</div><div id="rl_cdc" class="font-monospace small"></div></div></div>
+          <div class="col-md-3"><div class="border rounded p-2 bg-light"><div class="text-muted small">耗时</div><div id="rl_duration" class="font-monospace small"></div></div></div>
+        </div>
+      </div>
+      <footer class="stx-modal-foot">
+        <button class="stx-btn stx-btn--outline" data-close>关闭</button>
+      </footer>
+    
+  
+</dialog>
+
+<!-- PITR 任意时间点恢复 模态框 -->
+<dialog class="stx-modal" id="pitrModal">
+  
+    
+      <div class="stx-modal-head">
+        <h5 class="stx-modal-title"><i class="bi bi-clock-history"></i> 任意时间点恢复 (PITR)</h5>
+        <button type="button" class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="stx-modal-body">
+        <input type="hidden" id="pitr_record_id">
+        <div class="mb-3">
+          <label class="stx-label">目标恢复时间 *</label>
+          <input type="datetime-local" class="stx-input" id="pitr_target_time">
+          <div class="stx-hint">格式：YYYY-MM-DDTHH:MM:SS，将恢复到该时刻之前的数据状态</div>
+        </div>
+        <div class="mb-3 ora-only" style="display:none">
+          <label class="stx-label">或按 SCN 恢复（Oracle）</label>
+          <input class="stx-input" id="pitr_until_scn" type="number" min="1"
+                 placeholder="例如 1234567（与时间点二选一，SCN 优先）">
+          <div class="stx-hint">对应 <code>SET UNTIL SCN n</code>，适合已知精确 SCN 的误操作回滚</div>
+        </div>
+        <div class="mb-3 ora-only" style="display:none">
+          <label class="stx-check" for="pitr_dryrun"><input  type="checkbox" id="pitr_dryrun" checked>
+              仅做可恢复性校验（<code>RESTORE DATABASE VALIDATE</code>，不停库、不改库）
+            </label>
+          <label class="stx-check text-danger" for="pitr_confirm"><input  type="checkbox" id="pitr_confirm">
+              我确认执行破坏性回退（整库回退到该时点并 OPEN RESETLOGS）
+            </label>
+        </div>
+        <div class="mb-3">
+          <label class="stx-label">目标主机 *</label>
+          <div class="input-group">
+            <select class="stx-select" id="pitr_target_host">
+              <option value="">— 选择已纳管 SSH 主机 —</option>
+            </select>
+            <button class="stx-btn stx-btn--outline" type="button" id="pitrAddHostBtn" title="管理 SSH 主机">+</button>
+          </div>
+          <div class="stx-hint">或直接输入（无纳管主机时）：</div>
+          <div class="row g-2 mt-1">
+            <div class="col-md-4">
+              <input class="stx-input stx-input--sm" id="pitr_direct_host" placeholder="IP / 主机名">
+            </div>
+            <div class="col-md-2">
+              <input class="stx-input stx-input--sm" id="pitr_direct_port" type="number" placeholder="端口" value="22">
+            </div>
+            <div class="col-md-3">
+              <input class="stx-input stx-input--sm" id="pitr_direct_user" placeholder="SSH 用户" value="root">
+            </div>
+            <div class="col-md-3">
+              <input class="stx-input stx-input--sm" id="pitr_direct_password" type="password" placeholder="SSH 密码">
+            </div>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="stx-label">目标库（可选）</label>
+          <input class="stx-input" id="pitr_target_db" placeholder="默认沿用备份库名">
+        </div>
+        <div class="stx-alert stx-alert--info py-2 mb-0" id="pitrHint">
+          <small>PITR 流程：<strong>全量恢复</strong> + 调用 <code>mysqlbinlog</code> replay 到目标时间</small>
+        </div>
+      </div>
+      <footer class="stx-modal-foot">
+        <button class="stx-btn stx-btn--outline" data-close>取消</button>
+        <button class="stx-btn" id="pitrSubmitBtn">开始恢复</button>
+      </footer>
+    
+  
+</dialog>
+
+<!-- 对象级精准恢复 模态框 -->
+<dialog class="stx-modal" id="objectModal">
+  
+    
+      <div class="stx-modal-head">
+        <h5 class="stx-modal-title"><i class="bi bi-bullseye"></i> 对象级精准恢复</h5>
+        <button type="button" class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="stx-modal-body">
+        <input type="hidden" id="object_record_id">
+        <div class="mb-3">
+          <label class="stx-label">从备份产物选择表（可多选）</label>
+          <div id="object_table_list" class="border rounded p-2 small" style="max-height:180px;overflow-y:auto">
+            <div class="text-muted">正在扫描产物表清单…</div>
+          </div>
+          <div class="stx-hint">
+            支持全实例 tar / 单库 dump 的表锚点切片（P0-1），勾选后走统一恢复通道
+            （含预检/审计/高危验证码）；未勾选时可手填下方对象名走旧通道。
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="stx-label">对象名（未勾选表时手填）</label>
+          <input class="stx-input" id="object_name" placeholder="MySQL: 表名; PG: public.users 或 schema">
+          <div class="stx-hint">仅恢复指定表/schema，其余数据不动</div>
+        </div>
+        <div class="mb-3">
+          <label class="stx-label">目标主机 *</label>
+          <div class="input-group">
+            <select class="stx-select" id="object_target_host">
+              <option value="">— 选择已纳管 SSH 主机 —</option>
+            </select>
+            <button class="stx-btn stx-btn--outline" type="button" id="objectAddHostBtn" title="管理 SSH 主机">+</button>
+          </div>
+          <div class="stx-hint">或直接输入（无纳管主机时）：</div>
+          <div class="row g-2 mt-1">
+            <div class="col-md-4">
+              <input class="stx-input stx-input--sm" id="object_direct_host" placeholder="IP / 主机名">
+            </div>
+            <div class="col-md-2">
+              <input class="stx-input stx-input--sm" id="object_direct_port" type="number" placeholder="端口" value="22">
+            </div>
+            <div class="col-md-3">
+              <input class="stx-input stx-input--sm" id="object_direct_user" placeholder="SSH 用户" value="root">
+            </div>
+            <div class="col-md-3">
+              <input class="stx-input stx-input--sm" id="object_direct_password" type="password" placeholder="SSH 密码">
+            </div>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="stx-label">目标库（可选，UAT 异名库）</label>
+          <input class="stx-input" id="object_target_db" placeholder="默认沿用备份库名；填新库名即恢复到 UAT 异名库">
+          <div class="stx-hint">目标库不存在会自动创建，源库不会被改动</div>
+        </div>
+        <div class="mb-3">
+          <label class="stx-label">新表名 / 表改名（可选）</label>
+          <input class="stx-input" id="object_table_renames"
+                 placeholder="单表直接填新表名；多表：t_order=t_order_uat,t_log=t_log_uat">
+          <div class="stx-hint">
+            只恢复勾选的表并改成新表名。单表可直接填 <code>t_order_uat</code>；
+            多表用 <code>源表=新表</code> 逗号分隔。留空 = 保持原表名。
+          </div>
+        </div>
+      </div>
+      <footer class="stx-modal-foot">
+        <button class="stx-btn stx-btn--outline" data-close>取消</button>
+        <button class="stx-btn" id="objectSubmitBtn">开始恢复</button>
+      </footer>
+    
+  
+</dialog>
+
+{% endblock %}

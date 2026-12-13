@@ -1,0 +1,508 @@
+<div class="container-fluid py-3" id="dbAdaptersPanel">
+  <div class="d-flex align-items-center mb-3">
+    <h4 class="mb-0"><i class="bi bi-stack me-2"></i>数据库类型（可插拔适配器）</h4>
+    <span class="stx-badge stx-badge--outline ms-2" id="badgeCount">0</span>
+    <div class="ms-auto">
+      <button class="stx-btn stx-btn--outline me-2" id="btnTemplates"><i class="bi bi-file-earmark-code me-1"></i>从模板复制</button>
+      <button class="stx-btn" id="btnNew"><i class="bi bi-plus-lg me-1"></i>新增适配器</button>
+    </div>
+  </div>
+
+  <div class="stx-alert stx-alert--info py-2 small">
+    内置引擎（MySQL / Oracle / PG / …）由代码静态注册；本页面让你通过一段 bash
+    脚本模板在界面新增任意数据库类型。脚本在数据库服务器（SSH 主机）以 root
+    执行，平台注入 <code>PLATFORM_DB_HOST/PORT/USER/PASSWORD/NAME/BACKUP_TYPE/BACKUP_DIR</code>
+    等环境变量；<code>{% raw %}{{KEY}}{% endraw %}</code> 占位渲染为 <code>${PLATFORM_KEY}</code>（不写明文）。
+  </div>
+  <div class="stx-alert border py-2 small">
+    点击「从模板复制」可打开模板目录（协议族 / 时序 / 图 / 国产信创等），支持勾选批量导入。
+  </div>
+
+  <div class="stx-card">
+    <div class="table-responsive">
+      <table class="stx-table stx-table--compact mb-0 align-middle">
+        <thead class="">
+          <tr>
+            <th style="width:140px">db_type</th>
+            <th>显示名称</th>
+            <th style="width:110px">分类</th>
+            <th style="width:80px">默认端口</th>
+            <th style="width:220px">能力</th>
+            <th style="width:80px">来源</th>
+            <th style="width:80px">状态</th>
+            <th style="width:80px">引用</th>
+            <th style="width:240px" class="text-end">操作</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 编辑/新增 模态框 -->
+<dialog class="stx-modal stx-modal--xl" id="editModal">
+  
+    
+      <div class="stx-modal-head">
+        <h5 class="stx-modal-title" id="editTitle">新增适配器</h5>
+        <button class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="stx-modal-body">
+        <ul class="nav nav-tabs mb-3" role="tablist">
+          <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#tabBasic">基础</a></li>
+          <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tabScript">脚本模板</a></li>
+          <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tabAdvanced">高级/参数</a></li>
+        </ul>
+        <div class="tab-content">
+          <div class="tab-pane fade show active" id="tabBasic">
+            <div class="row g-3">
+              <div class="col-md-3"><label class="stx-label">db_type <span class="text-danger">*</span></label>
+                <input class="stx-input" id="f_db_type" placeholder="例如 dmdb / tdengine"></div>
+              <div class="col-md-4"><label class="stx-label">显示名称 <span class="text-danger">*</span></label>
+                <input class="stx-input" id="f_display_name"></div>
+              <div class="col-md-2"><label class="stx-label">默认端口</label>
+                <input class="stx-input" id="f_default_port" type="number"></div>
+              <div class="col-md-3"><label class="stx-label">分类</label>
+                <select class="stx-select" id="f_category">
+                  <option value="custom">custom</option><option value="relational">relational</option>
+                  <option value="nosql">nosql</option><option value="timeseries">timeseries</option>
+                  <option value="file">file</option>
+                </select></div>
+              <div class="col-md-3"><label class="stx-label">图标 (bi-* )</label>
+                <input class="stx-input" id="f_icon" value="bi-box-seam"></div>
+              <div class="col-md-9"><label class="stx-label">描述</label>
+                <input class="stx-input" id="f_description"></div>
+              <div class="col-md-3"><label class="stx-check mt-4">
+                <input type="checkbox"  id="f_enabled" checked> 启用</label></div>
+              <div class="col-md-3"><label class="stx-check mt-4">
+                <input type="checkbox"  id="f_skip_client_check"> 跳过客户端检查</label></div>
+              <div class="col-md-12"><label class="stx-label">客户端工具（逗号分隔，可空）</label>
+                <input class="stx-input" id="f_client_tools" placeholder="例如 dexp,dmrman"></div>
+              <div class="col-md-3"><label class="stx-check mt-4">
+                <input type="checkbox"  id="f_supports_incremental"> 支持增量</label></div>
+              <div class="col-md-3"><label class="stx-check mt-4">
+                <input type="checkbox"  id="f_supports_full_instance"> 支持全实例</label></div>
+              <div class="col-md-3"><label class="stx-check mt-4">
+                <input type="checkbox"  id="f_supports_sync"> 支持数据同步</label></div>
+              <div class="col-md-3"><label class="stx-label">备份模式 (logical/physical,逗号分隔)</label>
+                <input class="stx-input" id="f_backup_modes" value="logical"></div>
+            </div>
+          </div>
+          <div class="tab-pane fade" id="tabScript">
+            <div class="row g-3">
+              <div class="col-md-6"><label class="stx-label">script_backup_full <span class="text-danger">*</span></label>
+                <textarea class="stx-textarea font-monospace small" id="f_script_backup_full" rows="10"></textarea></div>
+              <div class="col-md-6"><label class="stx-label">script_backup_incremental</label>
+                <textarea class="stx-textarea font-monospace small" id="f_script_backup_incremental" rows="10"></textarea></div>
+              <div class="col-md-6"><label class="stx-label">script_backup_full_instance</label>
+                <textarea class="stx-textarea font-monospace small" id="f_script_backup_full_instance" rows="8"></textarea></div>
+              <div class="col-md-6"><label class="stx-label">script_restore</label>
+                <textarea class="stx-textarea font-monospace small" id="f_script_restore" rows="8"></textarea></div>
+              <div class="col-md-6"><label class="stx-label">script_verify <span class="text-muted small">（可选，留空走基类文件校验）</span></label>
+                <textarea class="stx-textarea font-monospace small" id="f_script_verify" rows="6"></textarea></div>
+              <div class="col-md-6"><label class="stx-label">script_list_dbs <span class="text-muted small">（每行一个库名，可空）</span></label>
+                <textarea class="stx-textarea font-monospace small" id="f_script_list_dbs" rows="6"></textarea></div>
+              <div class="col-md-6"><label class="stx-label">script_test_conn <span class="text-muted small">（测试连接/连通性）</span></label>
+                <textarea class="stx-textarea font-monospace small" id="f_script_test_conn" rows="6"></textarea></div>
+            </div>
+            <div class="mt-2">
+              <button class="stx-btn stx-btn--sm stx-btn--outline" id="btnPreview"><i class="bi bi-eye me-1"></i>渲染预览（当前 backup_full）</button>
+              <pre class="mt-2 small bg-light p-2 d-none" id="previewBox"></pre>
+            </div>
+          </div>
+          <div class="tab-pane fade" id="tabAdvanced">
+            <div class="row g-3">
+              <div class="col-md-6"><label class="stx-label">artifact_dir <span class="text-muted small">（远端产物目录，空=平台默认）</span></label>
+                <input class="stx-input" id="f_artifact_dir"></div>
+              <div class="col-md-3"><label class="stx-label">timeout_sec</label>
+                <input class="stx-input" id="f_timeout_sec" type="number" value="7200"></div>
+              <div class="col-md-12"><label class="stx-label">params（JSON）— 注入 PLATFORM_PARAM_<KEY></label>
+                <textarea class="stx-textarea font-monospace small" id="f_params" rows="4">{}</textarea></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="stx-modal-foot">
+        <button class="stx-btn stx-btn--outline" data-close>取消</button>
+        <button class="stx-btn" id="btnSave"><i class="bi bi-check2 me-1"></i>保存</button>
+      </footer>
+    
+  
+</dialog>
+
+<!-- 测试 模态框 -->
+<dialog class="stx-modal stx-modal--lg" id="testModal">
+  
+    
+      <div class="stx-modal-head">
+        <h5 class="stx-modal-title">测试连接</h5>
+        <button class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="stx-modal-body">
+        <div class="row g-2 mb-3">
+          <div class="col-md-8"><label class="stx-label">SSH 主机（host_id，留空用任务解析或本机）</label>
+            <input class="stx-input" id="t_host_id" type="number" placeholder="例如 1"></div>
+          <div class="col-md-4 d-flex align-items-end"><button class="stx-btn stx-btn--block" id="btnDoTest"><i class="bi bi-play me-1"></i>执行</button></div>
+        </div>
+        <div id="tResult"></div>
+      </div>
+    
+  
+</dialog>
+
+<!-- 模板 模态框（模板目录：按协议族分组 + 批量导入） -->
+<dialog class="stx-modal stx-modal--xl" id="tplModal">
+  
+    
+      <div class="stx-modal-head">
+        <h5 class="stx-modal-title">数据库类型模板目录 <span class="stx-badge stx-badge--outline ms-2" id="tplCount">0</span></h5>
+        <button class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="stx-modal-body">
+        <div class="d-flex gap-2 mb-2">
+          <input class="stx-input stx-input--sm" id="tplSearch" placeholder="搜索数据库名称 / db_type（如 db2、时序、国产）">
+          <button class="stx-btn stx-btn--sm stx-btn--outline text-nowrap" id="tplSelAll">全选</button>
+          <button class="stx-btn stx-btn--sm stx-btn--outline text-nowrap" id="tplSelNone">清空</button>
+        </div>
+        <div class="stx-alert border py-2 small mb-2">
+          <div>协议兼容：与已验证引擎同族工具（pg_dump / mysqldump / exp-imp），参数基本一致。</div>
+          <div>需现场核对：厂商专有工具或 API 导出，命令骨架按官方文档给出，首次使用请先点「测试」核对工具路径。</div>
+          <div>勾选后点右下「批量导入」即可一次性创建这些库型。</div>
+        </div>
+        <div id="tplList" class="list-group"></div>
+      </div>
+      <footer class="stx-modal-foot">
+        <span class="text-muted small me-auto" id="tplSelInfo">未选择</span>
+        <button class="stx-btn stx-btn--outline" data-close>取消</button>
+        <button class="stx-btn" id="btnImportSel"><i class="bi bi-box-arrow-in-down me-1"></i>批量导入选中</button>
+      </footer>
+    
+  
+</dialog>
+
+<script>
+/* 数据库类型（可插拔适配器）面板脚本。
+   由「数据库备份」页的「数据库类型」标签页承载，标签页首次显示时才加载数据。
+   注意 1：BKP.api 的签名是 (method, url, body) —— 早期按 (url, opt) 调用会把 URL
+   当成 HTTP 方法，导致本面板所有按钮点了没反应。
+   注意 2：本脚本随 include 输出在页面内容区（模板标签不能写进注释，会被 Jinja 解析），而 base.html 的
+   bootstrap.bundle / bkp-core.js / app.js 在内容区之后才加载（实测渲染结果里
+   本脚本在第 268 行、bkp-core.js 在第 926 行）。因此绝不能在解析期直接执行：
+   那时 window.BKP 尚未定义，`const $=BKP.$` 会抛 ReferenceError 并中断整个
+   初始化 —— 现象就是「从模板复制 / 新增适配器」点了没反应、列表空白、计数为 0。
+   统一由文件末尾的 __dbAdaptersBoot() 等依赖就绪后再调用本函数。 */
+function __initDbAdaptersPanel(){
+  const panel = document.getElementById("dbAdaptersPanel");
+  if (!panel) return;                                   // 面板不在当前页则不初始化
+  const $=BKP.$; let list=[]; let editing=null; let testingId=null; let started=false;
+
+  function render(){
+    const tb=$("#tbody"); tb.innerHTML="";
+    list.forEach(a=>{
+      const tr=document.createElement("tr");
+      const caps=[];
+      (a.backup_modes||[]).forEach(m=>caps.push(`<span class="stx-badge stx-badge--outline me-1">${m}</span>`));
+      if(a.supports_incremental) caps.push('<span class="stx-badge stx-badge--info me-1">增量</span>');
+      if(a.supports_full_instance) caps.push('<span class="stx-badge stx-badge--info me-1">全实例</span>');
+      if(a.supports_sync) caps.push('<span class="stx-badge stx-badge--info me-1">同步</span>');
+      const src=a.source==="builtin"
+        ?'<span class="stx-badge stx-badge--outline">内置</span>'
+        :'<span class="stx-badge stx-badge--primary">自定义</span>';
+      const status=a.enabled? '<span class="stx-badge stx-badge--success-outline">启用</span>':'<span class="stx-badge stx-badge--outline">停用</span>';
+      const using=a.using_tasks||0;
+      const builtin=a.source==="builtin";
+      const ops=builtin
+        ?'<span class="text-muted small">只读</span>'
+        :`<button class="stx-btn stx-btn--sm stx-btn--outline me-1" data-act="edit" data-id="${a.id}">编辑</button>
+           <button class="stx-btn stx-btn--sm stx-btn--outline me-1" data-act="test" data-id="${a.id}">测试</button>
+           <button class="stx-btn stx-btn--sm btn-outline-${a.enabled?'warning':'success'} me-1" data-act="toggle" data-id="${a.id}" data-en="${a.enabled?0:1}">${a.enabled?'停用':'启用'}</button>
+           <button class="stx-btn stx-btn--sm stx-btn--danger-outline" data-act="del" data-id="${a.id}">删除</button>`;
+      tr.innerHTML=`
+        <td><code>${a.db_type}</code></td>
+        <td><i class="bi ${a.icon||'bi-box-seam'} me-1 text-secondary"></i>${a.display_name||""}</td>
+        <td><span class="stx-badge stx-badge--outline">${a.category||""}</span></td>
+        <td>${a.default_port||""}</td>
+        <td>${caps.join("")}</td>
+        <td>${src}</td>
+        <td>${status}</td>
+        <td>${using}</td>
+        <td class="text-end">${ops}</td>`;
+      tb.appendChild(tr);
+    });
+    $("#badgeCount").textContent=list.length+" 项";
+  }
+
+  function reload(){
+    return BKP.api("GET", "/api/db-adapters").then(d=>{list=d.adapters||[]; render();});
+  }
+
+  function ensureLoad(){
+    if(started) return;
+    started=true;
+    reload().catch(e=>BKP.toast("加载数据库类型失败: "+(e.message||e),"danger"));
+  }
+  window.__dbAdaptersEnsureLoad = ensureLoad;
+
+  function openEditor(a){
+    editing=a||null;
+    $("#editTitle").textContent=a?`编辑适配器：${a.db_type}`:"新增适配器";
+    const f=id=>$("#"+id);
+    const get=(k)=>a?a[k]:"";
+    f("f_db_type").value=get("db_type"); f("f_db_type").disabled=!!a;
+    f("f_display_name").value=get("display_name")||"";
+    f("f_default_port").value=get("default_port")||"";
+    f("f_category").value=get("category")||"custom";
+    f("f_icon").value=get("icon")||"bi-box-seam";
+    f("f_description").value=get("description")||"";
+    f("f_enabled").checked=!a||!!a.enabled;
+    f("f_skip_client_check").checked=!!(a&&a.skip_client_check);
+    f("f_client_tools").value=(a&&a.client_tools||[]).join(",");
+    f("f_supports_incremental").checked=!!(a&&a.supports_incremental);
+    f("f_supports_full_instance").checked=!!(a&&a.supports_full_instance);
+    f("f_supports_sync").checked=!!(a&&a.supports_sync);
+    f("f_backup_modes").value=(a&&a.backup_modes||["logical"]).join(",");
+    f("f_script_backup_full").value=get("script_backup_full")||"";
+    f("f_script_backup_incremental").value=get("script_backup_incremental")||"";
+    f("f_script_backup_full_instance").value=get("script_backup_full_instance")||"";
+    f("f_script_restore").value=get("script_restore")||"";
+    f("f_script_verify").value=get("script_verify")||"";
+    f("f_script_list_dbs").value=get("script_list_dbs")||"";
+    f("f_script_test_conn").value=get("script_test_conn")||"";
+    f("f_artifact_dir").value=get("artifact_dir")||"";
+    f("f_timeout_sec").value=get("timeout_sec")||7200;
+    f("f_params").value=JSON.stringify((a&&a.params)||{},null,2);
+    $("#previewBox").classList.add("d-none");
+    STX.modal(document.getElementById("editModal")).show();
+  }
+
+  function collect(){
+    const v=id=>$("#"+id).value;
+    return {
+      db_type:(v("f_db_type")||"").trim(),
+      display_name:(v("f_display_name")||"").trim(),
+      category:v("f_category"),
+      default_port:parseInt(v("f_default_port"))||null,
+      icon:v("f_icon")||"bi-box-seam",
+      description:v("f_description")||"",
+      enabled:$("#f_enabled").checked?1:0,
+      skip_client_check:$("#f_skip_client_check").checked?1:0,
+      client_tools:(v("f_client_tools")||"").split(",").map(s=>s.trim()).filter(Boolean),
+      supports_incremental:$("#f_supports_incremental").checked?1:0,
+      supports_full_instance:$("#f_supports_full_instance").checked?1:0,
+      supports_sync:$("#f_supports_sync").checked?1:0,
+      backup_modes:(v("f_backup_modes")||"logical").split(",").map(s=>s.trim()).filter(Boolean),
+      script_backup_full:v("f_script_backup_full")||"",
+      script_backup_incremental:v("f_script_backup_incremental")||"",
+      script_backup_full_instance:v("f_script_backup_full_instance")||"",
+      script_restore:v("f_script_restore")||"",
+      script_verify:v("f_script_verify")||"",
+      script_list_dbs:v("f_script_list_dbs")||"",
+      script_test_conn:v("f_script_test_conn")||"",
+      artifact_dir:v("f_artifact_dir")||"",
+      timeout_sec:parseInt(v("f_timeout_sec"))||7200,
+      params:(function(){try{return JSON.parse(v("f_params")||"{}");}catch(e){return {};}})(),
+    };
+  }
+
+  document.getElementById("btnNew").onclick=()=>openEditor(null);
+
+  // ---- 模板目录：分组渲染 + 勾选批量导入 + 单条套用 ----
+  let tplGroups = [];
+  function tplSelected(){
+    return Array.from(document.querySelectorAll("#tplList .tpl-chk:checked")).map(x=>x.value);
+  }
+  function tplUpdateInfo(){
+    const n=tplSelected().length;
+    document.getElementById("tplSelInfo").textContent = n ? ("已选 "+n+" 项") : "未选择";
+    document.getElementById("btnImportSel").disabled = !n;
+  }
+  function renderTplList(){
+    const box=document.getElementById("tplList"); box.innerHTML="";
+    const kw=(document.getElementById("tplSearch").value||"").trim().toLowerCase();
+    let shown=0;
+    tplGroups.forEach(g=>{
+      const items=(g.templates||[]).filter(t=>!kw ||
+        ((t.label||"")+(t.key||"")+(t.description||"")+(t.db_type_hint||"")).toLowerCase().includes(kw));
+      if(!items.length) return;
+      const head=document.createElement("div");
+      head.className = "list-group-item bg-light d-flex align-items-center";
+      head.innerHTML=`<b>${g.label}</b><span class="stx-badge stx-badge--outline ms-2">${items.length}</span>
+        <button class="stx-btn stx-btn--sm stx-btn--link ms-auto py-0" data-grp="${g.group}">全选本组</button>`;
+      box.appendChild(head);
+      items.forEach(t=>{
+        shown++;
+        const row=document.createElement("div");
+        row.className = "list-group-item d-flex align-items-start gap-2";
+        const vb = t.verification==="protocol"
+          ? '<span class="stx-badge stx-badge--info">协议兼容</span>'
+          : '<span class="stx-badge stx-badge--warning">需现场核对</span>';
+        row.innerHTML=`<input class="stx-checkbox mt-1 tpl-chk" type="checkbox" value="${t.key}">
+          <div class="flex-grow-1">
+            <div><b>${t.label||t.key}</b> ${vb}</div>
+            <div class="text-muted small">${t.description||""}</div>
+            <div class="text-muted small">db_type=<code>${t.db_type_hint||t.key}</code>${t.default_port?" · 端口 "+t.default_port:""}</div>
+          </div>
+          <button class="stx-btn stx-btn--sm stx-btn--outline text-nowrap" data-use="${t.key}">套用</button>`;
+        box.appendChild(row);
+      });
+    });
+    document.getElementById("tplCount").textContent = shown+" 项";
+    tplUpdateInfo();
+  }
+  function tplByKey(key){
+    for(const g of tplGroups){ for(const t of (g.templates||[])){ if(t.key===key) return t; } }
+    return null;
+  }
+  document.getElementById("tplList").addEventListener("click",(e)=>{
+    const useBtn=e.target.closest("button[data-use]");
+    if(useBtn){
+      const t=tplByKey(useBtn.dataset.use); if(!t) return;
+      openEditor({
+        db_type:"", display_name:t.display_name||t.label, category:t.category||"custom",
+        default_port:t.default_port||null, icon:t.icon||"bi-box-seam",
+        description:t.description||"",
+        backup_modes:t.backup_modes||["logical"],
+        supports_incremental:t.supports_incremental?1:0,
+        supports_full_instance:t.supports_full_instance?1:0,
+        supports_sync:t.supports_sync?1:0,
+        client_tools:t.client_tools||[],
+        script_backup_full:t.script_backup_full||"",
+        script_restore:t.script_restore||"",
+        script_test_conn:t.script_test_conn||"",
+        script_list_dbs:t.script_list_dbs||"",
+        params:t.params_hint||{},
+      });
+      STX.modal(document.getElementById("tplModal")).close();
+      return;
+    }
+    const grpBtn=e.target.closest("button[data-grp]");
+    if(grpBtn){
+      const g=tplGroups.find(x=>x.group===grpBtn.dataset.grp);
+      (g&&g.templates||[]).forEach(t=>{
+        const cb=document.querySelector(`#tplList .tpl-chk[value="${t.key}"]`);
+        if(cb) cb.checked=true;
+      });
+      tplUpdateInfo();
+    }
+  });
+  document.getElementById("tplList").addEventListener("change",(e)=>{
+    if(e.target.classList.contains("tpl-chk")) tplUpdateInfo();
+  });
+  document.getElementById("tplSearch").addEventListener("input", renderTplList);
+  document.getElementById("tplSelAll").onclick=()=>{
+    document.querySelectorAll("#tplList .tpl-chk").forEach(cb=>cb.checked=true); tplUpdateInfo();
+  };
+  document.getElementById("tplSelNone").onclick=()=>{
+    document.querySelectorAll("#tplList .tpl-chk").forEach(cb=>cb.checked=false); tplUpdateInfo();
+  };
+  document.getElementById("btnTemplates").onclick=()=>{
+    BKP.api("GET", "/api/db-adapters/templates").then(d=>{
+      tplGroups = d.groups || (d.templates||[]).map(t=>({group:"all",label:"全部模板",templates:[t]}));
+      document.getElementById("tplSearch").value="";
+      renderTplList();
+      STX.modal(document.getElementById("tplModal")).show();
+    }).catch(e=>BKP.toast("模板加载失败: "+(e.message||e),"danger"));
+  };
+  document.getElementById("btnImportSel").onclick=()=>{
+    const keys=tplSelected();
+    if(!keys.length){ BKP.toast("请先勾选要导入的库型","warning"); return; }
+    const btn=document.getElementById("btnImportSel");
+    btn.disabled=true; btn.innerHTML='<span class="spinner-border spinner-border-sm me-1"></span>导入中…';
+    BKP.api("POST","/api/db-adapters/import",{keys:keys}).then(d=>{
+      const c=(d.created||[]).length, s=(d.skipped||[]).length, f=(d.failed||[]).length;
+      BKP.toast(`导入完成：新增 ${c} 项，跳过 ${s} 项，失败 ${f} 项`, f?"warning":"success");
+      if(f){
+        console.warn("导入失败明细", d.failed);
+      }
+      STX.modal(document.getElementById("tplModal")).close();
+      reload();
+    }).catch(e=>BKP.toast("批量导入失败: "+(e.message||e),"danger"))
+      .finally(()=>{ btn.disabled=false; btn.innerHTML='<i class="bi bi-box-arrow-in-down me-1"></i>批量导入选中'; });
+  };
+  document.getElementById("btnPreview").onclick=()=>{
+    const script=document.getElementById("f_script_backup_full").value;
+    BKP.api("POST", "/api/db-adapters/preview", {script:script, params:collect().params})
+      .then(d=>{
+        const b=document.getElementById("previewBox"); b.classList.remove("d-none");
+        b.textContent=(d.warnings&&d.warnings.length?"⚠ "+d.warnings.join("\n⚠ ")+"\n\n":"")+d.rendered;
+      }).catch(e=>BKP.toast("预览失败: "+e.message,"danger"));
+  };
+  document.getElementById("btnSave").onclick=()=>{
+    const data=collect();
+    if(!data.db_type){BKP.toast("db_type 必填","warning");return;}
+    if(!data.display_name){BKP.toast("显示名称必填","warning");return;}
+    const url=editing?`/api/db-adapters/${editing.id}`:"/api/db-adapters";
+    const method=editing?"PUT":"POST";
+    BKP.api(method, url, data)
+      .then(()=>{BKP.toast("保存成功","success"); STX.modal(document.getElementById("editModal")).close(); reload();})
+      .catch(e=>BKP.toast(e.message||"保存失败","danger"));
+  };
+  document.getElementById("tbody").addEventListener("click",(e)=>{
+    const btn=e.target.closest("button[data-act]"); if(!btn) return;
+    const id=+btn.dataset.id; const a=list.find(x=>x.id===id); if(!a) return;
+    const act=btn.dataset.act;
+    if(act==="edit") openEditor(a);
+    else if(act==="toggle") BKP.api("POST", `/api/db-adapters/${id}/toggle`, {enabled:!!+btn.dataset.en})
+      .then(()=>{BKP.toast("已更新","success");reload();}).catch(er=>BKP.toast(er.message||"更新失败","danger"));
+    else if(act==="del"){
+      if(!confirm(`删除适配器 ${a.db_type}?（被任务引用时会拒绝）`)) return;
+      BKP.api("DELETE", `/api/db-adapters/${id}`)
+        .then(()=>{BKP.toast("已删除","success");reload();}).catch(er=>BKP.toast(er.message||"删除失败","danger"));
+    }
+    else if(act==="test"){
+      testingId=id; document.getElementById("t_host_id").value=""; document.getElementById("tResult").innerHTML="";
+      STX.modal(document.getElementById("testModal")).show();
+    }
+  });
+  document.getElementById("btnDoTest").onclick=()=>{
+    const hostId=parseInt(document.getElementById("t_host_id").value)||null;
+    document.getElementById("tResult").innerHTML='<div class="text-muted">执行中…</div>';
+    BKP.api("POST", `/api/db-adapters/${testingId}/test`, {host_id:hostId})
+      .then(d=>{
+        const ok=d.ok;
+        document.getElementById("tResult").innerHTML=`
+          <div class="alert alert-${ok?"success":"danger"} py-2">
+            <b>${ok?"✓ 成功":"✗ 失败"}</b> &nbsp; rc=${d.rc} &nbsp; ${d.duration_sec}s &nbsp; ssh=${d.ssh_host||""}
+          </div>
+          ${d.error?`<div class="stx-alert stx-alert--warning py-2">${d.error}</div>`:""}
+          <label class="small text-muted">stdout</label>
+          <pre class="bg-light p-2 small" style="max-height:240px;overflow:auto">${(d.stdout||"").replace(/</g,"&lt;")}</pre>
+          <label class="small text-muted">stderr</label>
+          <pre class="bg-light p-2 small" style="max-height:180px;overflow:auto">${(d.stderr||"").replace(/</g,"&lt;")}</pre>`;
+      }).catch(e=>document.getElementById("tResult").innerHTML=`<div class="stx-alert stx-alert--danger">${e.message}</div>`);
+  };
+
+  // ---- 加载时机：由「数据库备份」页的「数据库类型」标签页首次显示时触发 ----
+  const tabBtn = document.getElementById("tabDbTypesBtn");
+  if (tabBtn) {
+    tabBtn.addEventListener("shown.bs.tab", ensureLoad);
+    let deepLink = false;
+    try {
+      const q = new URLSearchParams(window.location.search);
+      deepLink = q.get("tab") === "dbtypes" || window.location.hash === "#dbtypes";
+    } catch (e) { /* ignore */ }
+    if (deepLink && window.bootstrap) {
+      bootstrap.Tab.getOrCreateInstance(tabBtn).show();   // 旧 /db-adapters 链接重定向到此处
+      ensureLoad();
+    } else if (panel.offsetParent !== null) {
+      ensureLoad();                                       // 面板直接可见（未包在标签页中）
+    }
+  } else {
+    ensureLoad();
+  }
+}
+
+/* 依赖就绪后再初始化：BKP（bkp-core.js）与 bootstrap（bootstrap.bundle）都在
+   内容区之后加载，DOMContentLoaded 一定晚于它们，因此这里用
+   「DOMContentLoaded 或轮询」两种兜底，避免任何一个环境下的加载顺序差异。 */
+function __dbAdaptersBoot() {
+  if (window.BKP && window.bootstrap) { __initDbAdaptersPanel(); return; }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", __dbAdaptersBoot);
+  } else {
+    setTimeout(__dbAdaptersBoot, 20);
+  }
+}
+__dbAdaptersBoot();
+</script>

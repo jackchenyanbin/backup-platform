@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{# 兼容旧入口：内容已并入「容灾链路」页的「异地容灾拉取」标签页，
+   页面片段唯一来源是 _remote_pull_panel.html，两个入口都只做 include，
+   不再维护第二份 DOM / 第二套脚本。 #}
+{% block content %}
+{% include "_remote_pull_panel.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/remote_pull.js?v=2026120461"></script>
+{% endblock %}

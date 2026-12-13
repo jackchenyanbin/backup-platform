@@ -1,0 +1,168 @@
+name: Publish Offline Image Bundle
+
+# 由 GitHub 侧 runner 从已推送的 GHCR 版本镜像重新导出离线包，
+# 并作为 Release 附件发布。使用内置 GITHUB_TOKEN，无需额外凭据。
+# 触发：推送 v* tag（与 docker-image.yml 并行，拉取步骤会等待镜像就绪），
+# 或在 Actions 页面手动指定版本重跑。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（不带 v）'
+        required: true
+        default: '2.4.0'
+
+permissions:
+  contents: write
+  # write 不仅用于读镜像，历史 manifest 清理（DELETE versions）也需要它
+  packages: write
+
+jobs:
+  bundle:
+    name: 导出离线镜像包并上传 Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Setup variables
+        run: |
+          echo "REPO_LC=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            RAW_VERSION="${GITHUB_REF_NAME#v}"
+            VERSION="${RAW_VERSION%%-rerun*}"
+          else
+            VERSION="${{ github.event.inputs.version || '2.4.0' }}"
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull the published version image
+        run: |
+          set -euo pipefail
+          IMG="ghcr.io/${REPO_LC}:v${VERSION}"
+          for i in $(seq 1 60); do
+            if docker pull "$IMG"; then exit 0; fi
+            echo "[$i/60] $IMG 尚未就绪，30 秒后重试"
+            sleep 30
+          done
+          echo "等待 GHCR 镜像超时: $IMG" >&2
+          exit 1
+
+      # 离线包必须来自「完整镜像」：本机 scripts/docker_prep_tools.sh 烘焙进
+      # .docker-bake（831MB：MySQL 8.0.40 客户端族 / XtraBackup 8.0+2.4 /
+      # MariaDB Backup），而 CI 上下文只有 .docker-bake/.keep，构建出的是纯应用
+      # 镜像。宁可发版失败，也不要把缺工具的包交给离线环境（现场无法补装）。
+      - name: Verify image is the full build (baked backup tools)
+        run: |
+          set -euo pipefail
+          IMG="ghcr.io/${REPO_LC}:v${VERSION}"
+          if docker run --rm --entrypoint bash "$IMG" -c \
+              'test -x /opt/mysql840b/bin/mysqldump && test -x /usr/bin/xtrabackup && test -x /opt/mariabackup/usr/bin/mariabackup && command -v pg_dump >/dev/null'; then
+            echo "完整镜像校验通过（MySQL 客户端族 / XtraBackup / MariaBackup / PG 客户端均在位）"
+          else
+            echo "::error::${IMG} 缺烘焙备份工具，判定为 CI 精简镜像，拒绝导出不完整的离线包。"
+            echo "::error::处置：在平台机 docker build（含 .docker-bake）后 docker push 该版本，再重跑本 workflow。"
+            exit 1
+          fi
+
+      - name: Tag all 4 RepoTags for the offline bundle
+        run: |
+          set -euo pipefail
+          IMG="ghcr.io/${REPO_LC}:v${VERSION}"
+          docker tag "$IMG" "ghcr.io/${REPO_LC}:latest"
+          docker tag "$IMG" "aidbm:${VERSION}"
+          docker tag "$IMG" "aidbm:latest"
+
+      - name: Export gzip bundle and verify integrity
+        run: |
+          set -euo pipefail
+          FILE="aidbm_${VERSION}_offline.tar.gz"
+          docker save \
+            "ghcr.io/${REPO_LC}:v${VERSION}" \
+            "ghcr.io/${REPO_LC}:latest" \
+            "aidbm:${VERSION}" \
+            "aidbm:latest" | gzip > "$FILE"
+          # gzip -t 是完整性唯一可信判据；失败即终止，不上传截断包
+          gzip -t "$FILE"
+          sha256sum "$FILE" > "${FILE}.sha256"
+          ls -lh "$FILE" "${FILE}.sha256"
+
+      - name: Publish as GitHub Release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+          FILE="aidbm_${VERSION}_offline.tar.gz"
+          SUM="${FILE}.sha256"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "AIDBM ${TAG} 离线镜像包" \
+              --notes "AIDBM ${TAG} 离线交付镜像包（含 4 个 RepoTag，可直接 docker load）。由本 workflow 从 GHCR 已发布镜像导出并校验 gzip 完整性；同源镜像地址 ghcr.io/${REPO_LC}:v${VERSION}。" \
+              || true
+          fi
+          # 先建空 Release 再单独上传附件，避免并发/已有 Release 导致 create 带附件失败。
+          gh release upload "$TAG" "$FILE" --clobber
+          gh release upload "$TAG" "$SUM" --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'
+
+      # 历史离线包附件体积很大（每版 ~1.3GB），发布成功后只保留当前版本，
+      # 其余 vX.Y.Z Release 一并删除（git tag 保留，不影响代码回溯）。
+      - name: Prune historical releases (keep current only)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          KEEP="v${VERSION}"
+          echo "保留 Release: ${KEEP}"
+          gh release list --limit 100 --json tagName \
+            --jq '.[].tagName' 2>/dev/null \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+' \
+            | grep -vx "$KEEP" > /tmp/old_releases.txt || true
+          COUNT=$(wc -l < /tmp/old_releases.txt)
+          echo "待清理历史 Release: ${COUNT} 个"
+          while read -r t; do
+            [ -z "$t" ] && continue
+            echo "删除 Release $t（含历史离线包附件）"
+            gh release delete "$t" --yes || true
+          done < /tmp/old_releases.txt
+          gh release list --limit 20
+
+      # GHCR 历史版本 manifest 一并清理（保留当前版本与 latest/community 指向）。
+      # GITHUB_TOKEN 对同仓库包有写权限；失败不影响发版结果。
+      - name: Prune historical GHCR image versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          PKG="backup-platform"
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          # 版本号里的点要转义，否则正则里 . 会匹配任意字符
+          VRE=$(printf '%s' "$VERSION" | sed 's/\./\\./g')
+          gh api "/users/${OWNER}/packages/container/${PKG}/versions?per_page=100" \
+            --jq '.[] | [.id, ((.metadata.container.tags // []) | join(","))] | @tsv' \
+            > /tmp/ghcr_versions.tsv 2>/dev/null || exit 0
+          while IFS=$'\t' read -r vid tags; do
+            [ -z "$vid" ] && continue
+            case "$tags" in
+              *latest*|*community*) continue ;;
+            esac
+            if echo "$tags" | tr ',' '\n' | grep -qE "^v?${VRE}(-r[0-9]+)?$"; then
+              echo "保留当前版本 manifest id=${vid} (${tags})"
+              continue
+            fi
+            if echo "$tags" | tr ',' '\n' | grep -qE '^v?[0-9]+\.[0-9]+\.[0-9]+(-r[0-9]+)?$'; then
+              echo "删除历史镜像版本 id=${vid} (${tags})"
+              gh api --method DELETE \
+                "/users/${OWNER}/packages/container/${PKG}/versions/${vid}" || true
+            fi
+          done < /tmp/ghcr_versions.tsv

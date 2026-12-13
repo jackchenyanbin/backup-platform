@@ -1,0 +1,58 @@
+sequenceDiagram
+    participant UI as plugins.js
+    participant API as api/plugins.py
+    participant INS as plugin_installer
+    participant CAT as plugin_catalog
+    participant SSH as ssh_hosts / remote_dump
+    participant DB as SQLite(plugin_host_state)
+
+    UI->>API: POST /api/plugins/<pid>/install {host_id}
+    API->>INS: install(pid, host_id)
+    INS->>SSH: get_host(host_id, include_secret=True)
+    SSH-->>INS: ssh_host
+    INS->>CAT: load_all()[pid]
+    CAT-->>INS: manifest
+    INS->>DB: upsert(installing, host_key+pid)
+    INS->>INS: 起后台线程 _install_thread
+    Note over INS: 线程内：
+    INS->>SSH: remote_detect_os / remote_detect_package_manager
+    SSH-->>INS: linux / apt|yum
+    alt 离线包 fallback_download
+        INS->>INS: 平台下载离线包到本地缓存
+        INS->>SSH: SFTP put + 远端解压到 /opt/backup_plugins/<pid>
+    else package_manager
+        INS->>SSH: 远端执行 apt/yum install 命令
+    end
+    INS->>SSH: verify_after_install（bin --version）
+    SSH-->>INS: version / found_paths
+    INS->>DB: upsert(installed, version)
+    UI->>API: GET /api/plugins/<pid>/state?host_id
+    API-->>UI: 进度 / 结果
+
+sequenceDiagram
+    participant SCH as scheduler
+    participant ENG as BackupEngine
+    participant RT as plugin_runtime
+    participant CAT as plugin_catalog
+    participant RD as remote_dump
+
+    SCH->>ENG: preflight()
+    ENG->>ENG: check_client()（本机，逻辑兜底）
+    ENG->>RD: resolve_ssh_host(task)
+    RD-->>ENG: ssh_host
+    alt 数据库自带工具（bundled）
+        ENG->>RT: remote_check_clients(ssh_host, bundled_tools)
+        RT->>RD: remote_has_tool / _resolve_remote_bin
+        RD-->>RT: found / missing
+    end
+    alt 外部插件（external）
+        ENG->>CAT: check_installed_on_host(plugin_id, ssh_host)
+        CAT->>RT: remote_check_clients
+        RT-->>CAT: found / missing
+        CAT-->>ENG: installed?
+    end
+    alt 缺工具 / 插件
+        ENG-->>SCH: (False, "远端未安装 X，请到备份插件页为该主机安装")
+    else 就绪
+        ENG-->>SCH: (True, "ok")
+    end

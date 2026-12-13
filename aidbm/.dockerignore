@@ -1,0 +1,64 @@
+# 版本控制与 CI
+.git
+.github
+.gitignore
+.venv/
+.venv314/
+.coverage
+.pytest_cache/
+__pycache__/
+# 烘焙工具目录：Dockerfile 有 `COPY .docker-bake/ /`，**必须进构建上下文**，
+# 否则构建直接失败（stat .docker-bake: file does not exist）。
+# 若用「基座镜像已含工具」的构建方式，可在构建前把该目录清空——但不要在这里排除。
+!.docker-bake/
+!.docker-bake/**
+matrix_report.json
+mixed_task.json
+
+# 运行时数据与敏感信息（绝不入镜像）
+instance/
+backups/
+logs/
+data/
+rt_logs/
+rt_files/
+cookies.txt
+login.json
+config.json
+config.yaml
+
+# 文档 / 测试 / 开发辅助
+docs/
+tests/
+scripts/
+*.md
+!README.md
+*.spec
+*.mmd
+*.mermaid
+*.png
+
+# 探针与临时文件
+probe_*
+repro_*
+generated-images/
+JdbcTest.java
+__pycache__/
+*.pyc
+*.pyo
+*.dmp
+*.tar.gz
+
+# 交付产物镜像 tar（1.4G+，绝不入构建上下文）
+packages/
+
+# AI 智能助手（2026-10-15 用户决定）：开源 GitHub 仓库不含（.gitignore 剥离），
+# 但【镜像/离线交付包含】——此处不再排除 ai_agent/agent 文件。
+# 注意：static/css/agent.css 与 agent-render.js 仍排除（页面遗留样式，助手
+# 前端已并入 static/js/ai-agent.js 可选模块）。
+.tools/
+packages/
+node_modules/
+*.tar
+*.tar.gz
+*.log
