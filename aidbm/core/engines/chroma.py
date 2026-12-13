@@ -25,7 +25,7 @@ class ChromaEngine(BackupEngine):
     display_name = "Chroma 向量库"
 
     def _remote_dir(self) -> str:
-        extra = self._parse_extra() or {}
+        extra = self._parse_task_extra() or {}
         return (extra.get("chroma_dir")
                 or self.task.get("db_name") or "").rstrip("/") or "/var/lib/chroma"
 
@@ -43,14 +43,20 @@ class ChromaEngine(BackupEngine):
         os.makedirs(out_dir, exist_ok=True)
         local_path = os.path.join(out_dir, f"chroma_{ts}.tar.gz")
 
-        tar_cmd = (
-            f"tar czf {local_path}.tmp -C {rdir} . && "
-            f"sqlite3 {rdir}/chroma.sqlite3 'PRAGMA integrity_check;' 2>/dev/null || true; "
-            f"mv {local_path}.tmp {local_path} && ls -la {local_path}")
         try:
             if ssh_host:
                 client = remote_dump._connect(ssh_host)
                 try:
+                    # 远端产物落暂存目录（控制端本地路径不能当远端路径用）
+                    stage_dir, _warn = remote_dump.prepare_stage(
+                        client, self.task, "chroma_backup",
+                        label="Chroma 目录快照", need_bytes=0)
+                    remote_path = f"{stage_dir}/chroma_{ts}.tar.gz"
+                    # sqlite 完整性已由上方独立探测完成；tar 失败必须如实报错，
+                    # 不能被 || true 归零后 mv 残件产生“假成功”快照
+                    tar_cmd = (
+                        f"tar czf {remote_path}.tmp -C {rdir} . && "
+                        f"mv {remote_path}.tmp {remote_path} && ls -la {remote_path}")
                     # 远端打包（含 sqlite 完整性检查结果记录）
                     out, err, rc = _ssh_exec_pipe(
                         client, remote_dump._wrap_login(
@@ -64,17 +70,17 @@ class ChromaEngine(BackupEngine):
                         return BackupResult(success=False, status=BackupStatus.FAILED,
                                             duration_sec=round(time.time() - start, 2),
                                             message=f"远端打包失败 rc={rc}: "
-                                                    f"{(err or b'').decode('utf-8','replace')[:200]}")
+                                                    f"{(err or '')[:200]}")
                     # 断点续传拉回
                     res = remote_dump.pull_artifact_streaming(
-                        client, local_path, local_path, task=self.task,
+                        client, remote_path, local_path, task=self.task,
                         key=os.path.basename(local_path), db_type="chroma",
                         host_key=ssh_host.get("host_key", ""), has_rc=False,
                         stable_secs=3, label="chroma dir snapshot", min_size=512)
                     size = res["size"]
                     # 清理远端
                     try:
-                        remote_dump.cleanup_remote_artifacts(client, [local_path])
+                        remote_dump.cleanup_remote_artifacts(client, [remote_path])
                     except Exception:
                         pass
                 finally:
@@ -169,7 +175,7 @@ class ChromaEngine(BackupEngine):
                         return BackupResult(success=False, status=BackupStatus.FAILED,
                                             duration_sec=round(time.time() - start, 2),
                                             message=f"远端解包失败 rc={rc}: "
-                                                    f"{(err or b'').decode('utf-8','replace')[:200]}")
+                                                    f"{(err or '')[:200]}")
                     listing = (out or b"").decode("utf-8", "replace").strip()[:120]
                     return BackupResult(success=True, status=BackupStatus.SUCCESS,
                                         duration_sec=round(time.time() - start, 2),
