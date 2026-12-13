@@ -1,0 +1,43 @@
+{
+  "id": "virsh",
+  "name": "libvirt 客户端（virsh）",
+  "version": "9.0",
+  "category": "vm",
+  "description": "KVM/libvirt 域管理与快照（virsh snapshot-create-as / domblklist），用于在线虚拟机备份。",
+  "required_clients": [
+    "virsh"
+  ],
+  "supports": [
+    "vm"
+  ],
+  "tags": [
+    "虚拟机",
+    "KVM",
+    "libvirt快照"
+  ],
+  "icon": "bi-pc-display",
+  "packages": {
+    "linux": {
+      "package_managers": {
+        "apt": {
+          "command": "apt-get install -y libvirt-clients",
+          "binaries": [
+            "virsh"
+          ]
+        },
+        "yum": {
+          "command": "yum install -y libvirt-client",
+          "binaries": [
+            "virsh"
+          ]
+        }
+      }
+    }
+  },
+  "verify_after_install": [
+    "virsh --version"
+  ],
+  "fallback_note": "未安装时无法做 libvirt 在线快照，只能离线冷备",
+  "server_provided": true,
+  "server_provided_note": "随 libvirt 客户端提供（libvirt-client），用于 KVM/libvirt 虚拟机备份与快照；平台只调用，不安装。缺失时安装 libvirt-client 包。"
+}

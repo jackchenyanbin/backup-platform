@@ -1,0 +1,571 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-card mb-3">
+  <div class="d-flex align-items-center mb-1">
+    <h5 class="mb-0"><i class="bi bi-lightning-charge me-2"></i>一键容灾切换</h5>
+    <span class="stx-badge stx-badge--outline ms-2" id="swState">待预检</span>
+    <div class="ms-auto d-flex gap-2">
+      <a class="stx-btn stx-btn--sm stx-btn--outline" href="/dr">容灾总览</a>
+      <a class="stx-btn stx-btn--sm stx-btn--outline" href="/dr-link">容灾链路</a>
+    </div>
+  </div>
+  <div class="text-muted small mb-3">
+    流程：<b>预检</b>（主备可达 / 复制状态 / 延迟 / DNS）→ <b>Fencing 冻结旧主</b> →
+    <b>提升备库</b> → <b>DNS 牵引</b> → <b>新主验证</b>，全过程记录 RTO 与逐步耗时。
+  </div>
+
+  <div class="row g-3">
+    <div class="col-md-4">
+      <label class="stx-label">容灾链路 *</label>
+      <select class="stx-select" id="swLink"></select>
+      <div class="stx-hint" id="swLinkHint">选择要切换的链路</div>
+    </div>
+    <div class="col-md-2">
+      <label class="stx-label">操作</label>
+      <select class="stx-select" id="swDir">
+        <option value="failover">切换（主→备）</option>
+        <option value="failback">回切（备→主）</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="stx-label">执行方式</label>
+      <select class="stx-select" id="swMode">
+        <option value="execute">真实执行</option>
+        <option value="dry_run">仅预检（不切换）</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="stx-label">切换范围</label>
+      <select class="stx-select" id="swScope">
+        <option value="full">业务切换 + DNS 牵引（完整）</option>
+        <option value="business">仅业务切换（主备互换，不动 DNS）</option>
+        <option value="dns_only">仅 DNS 牵引（业务切换已完成时）</option>
+      </select>
+      <div class="stx-hint">业务一键切换依赖 DNS 牵引流量；两步可拆分执行。</div>
+    </div>
+    <div class="col-md-3 d-flex align-items-end gap-2">
+      <button class="stx-btn stx-btn--outline stx-btn--block" id="swPreBtn"><i class="bi bi-search me-1"></i>预检</button>
+      <button class="stx-btn stx-btn--danger-outline stx-btn--block" id="swRunBtn" disabled><i class="bi bi-lightning-fill me-1"></i>执行切换</button>
+    </div>
+  </div>
+
+  <!-- 承载现状：切换前哪个环境承载业务 / 切换后由谁承载 -->
+  <div class="row g-2 mt-2" id="swBearerCard">
+    <div class="col-12">
+      <div class="border rounded p-2 d-flex align-items-center flex-wrap gap-3 small">
+        <span class="fw-bold text-muted"><i class="bi bi-arrow-left-right me-1"></i>承载现状</span>
+        <span id="swBearerBefore">—</span>
+        <i class="bi bi-arrow-right text-primary"></i>
+        <span id="swBearerAfter" class="text-muted">选择链路后自动计算</span>
+        <span class="ms-auto text-muted" id="swDnsCfg">DNS 配置：—</span>
+      </div>
+    </div>
+  </div>
+
+  <label class="stx-check mt-3 small" for="swForce"><input  type="checkbox" id="swForce">
+      强制切换（主库仍可达 / 假死时使用；会先 Fencing 冻结旧主写入）
+    </label>
+  <label class="stx-check small" for="swConfirm"><input  type="checkbox" id="swConfirm">
+      我已知晓本次操作会造成业务连接中断，并已获授权执行
+    </label>
+</div>
+
+<div class="page-card mb-3 d-none" id="swPreCard">
+  <h6 class="text-muted mb-2"><i class="bi bi-clipboard2-pulse me-1"></i>预检结果</h6>
+  <div id="swPreBody"></div>
+</div>
+
+<div class="page-card mb-3 d-none" id="swRunCard">
+  <div class="d-flex align-items-center mb-2">
+    <h6 class="text-muted mb-0"><i class="bi bi-activity me-1"></i>执行进度</h6>
+    <span class="stx-badge stx-badge--outline ms-2" id="swRunStatus">—</span>
+    <span class="ms-auto small text-muted" id="swRunRto">—</span>
+    <button class="stx-btn stx-btn--sm stx-btn--danger-outline ms-2 d-none" id="swCancelBtn">
+      <i class="bi bi-x-octagon me-1"></i>中止切换
+    </button>
+  </div>
+  <ol class="list-group list-group-numbered small" id="swSteps"></ol>
+  <div class="stx-alert border py-2 px-3 small mt-2 mb-0 d-none" id="swManual">
+    <b>切换后人工跟进清单：</b><ul class="mb-0" id="swManualList"></ul>
+  </div>
+  <div class="stx-alert stx-alert--warning border py-2 px-3 small mt-2 mb-0 d-none" id="swCompBox">
+    <b><i class="bi bi-life-preserver me-1"></i><span id="swCompTitle">失败处置建议</span></b>
+    <div class="mt-1" id="swCompDiag"></div>
+    <div id="swCompActions" class="mt-2"></div>
+    <div class="mt-2" id="swCompTools"></div>
+  </div>
+</div>
+
+<div class="page-card mb-3">
+  <div class="d-flex align-items-center mb-2">
+    <h6 class="text-muted mb-0"><i class="bi bi-graph-up me-1"></i>切换指标与 RTO 趋势</h6>
+    <select class="stx-select stx-select--sm ms-auto" id="swStatDays" style="width:110px">
+      <option value="7">近 7 天</option>
+      <option value="30" selected>近 30 天</option>
+      <option value="90">近 90 天</option>
+    </select>
+  </div>
+  <div class="row g-2 mb-3" id="swStatCards"></div>
+  <div id="swStatTrend"></div>
+</div>
+
+<div class="page-card">
+  <h6 class="text-muted mb-2"><i class="bi bi-clock-history me-1"></i>切换历史</h6>
+  <div class="table-responsive">
+    <table class="stx-table stx-table--compact align-middle mb-0">
+      <thead class=""><tr>
+        <th style="width:60px">#</th><th>链路</th><th>方向</th><th>模式</th><th>范围</th><th>状态</th>
+        <th>RTO</th><th>操作人</th><th>开始时间</th><th class="text-end">操作</th>
+      </tr></thead>
+      <tbody id="swHistory"><tr><td colspan="9" class="text-center text-muted py-3">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var links = [], runs = [], currentRun = null, timer = null;
+  var q = new URLSearchParams(location.search);
+
+  function el(id) { return document.getElementById(id); }
+  function statusPill(s) {
+    var m = { success: ["badge-ok", T("成功")], failed: ["badge-fail", T("失败")],
+              running: ["badge-run", T("执行中")], blocked: ["badge-warn", T("被预检拦截")],
+              cancelled: ["badge-warn", T("已中止")] };
+    var x = m[s] || ["bg-secondary", s || "-"];
+    return '<span class="stx-badge ' + x[0] + '">' + x[1] + '</span>';
+  }
+
+  function loadLinks() {
+    return BKP.api("GET", "/api/dr/links").then(function (d) {
+      links = d.links || [];
+      var sel = el("swLink");
+      if (!links.length) {
+        sel.innerHTML = '<option value="">（尚未创建容灾链路）</option>';
+        return;
+      }
+      sel.innerHTML = links.map(function (l) {
+        var warn = l.has_failover_config ? "" : "（未配置切换参数）";
+        return '<option value="' + l.id + '">' + BKP.esc(l.name) + warn + '</option>';
+      }).join("");
+      var want = q.get("link_id");
+      if (want) sel.value = want;
+      onLinkChange();
+    });
+  }
+
+  function onLinkChange() {
+    var l = links.filter(function (x) { return String(x.id) === el("swLink").value; })[0];
+    el("swLinkHint").textContent = l
+      ? ("主 " + (l.primary_site || "-") + " → 备 " + (l.dr_site || "-") +
+         (l.has_failover_config ? "" : " · 该链路未配置 failover-config，无法切换"))
+      : "选择要切换的链路";
+    el("swPreBtn").disabled = !l;
+    el("swRunBtn").disabled = true;
+    el("swPreCard").classList.add("d-none");
+    el("swRunCard").classList.add("d-none");
+    el("swState").textContent = "待预检";
+    el("swState").className = "badge bg-secondary";
+    if (l) loadContext(l.id);
+    else {
+      el("swBearerBefore").textContent = "—";
+      el("swBearerAfter").textContent = "选择链路后自动计算";
+      el("swDnsCfg").textContent = "DNS 配置：—";
+    }
+  }
+
+  // 承载现状 + DNS 配置摘要（不含密码）
+  function loadContext(lid) {
+    BKP.api("GET", "/api/dr/switch-context/" + lid).then(function (c) {
+      var city = function (r) { return (r && r.city) || ""; };
+      var a = c.active_site;
+      var before = a === "standby"
+        ? "容灾环境「" + (city(c.dr_region) || c.dr_site || "-") + "」承载业务"
+        : (a === "primary" ? "生产环境「" + (city(c.primary_region) || c.primary_site || "-") + "」承载业务"
+                           : "当前承载未知（主库不可达且无 DNS 判据）");
+      var d = c.direction;
+      // 切换后承载：failover→容灾承载 / failback→生产承载
+      var after = el("swDir").value === "failover"
+        ? "切换后由容灾环境「" + (city(c.dr_region) || c.dr_site || "-") + "」承载业务"
+        : "切回后由生产环境「" + (city(c.primary_region) || c.primary_site || "-") + "」承载业务";
+      var cls = a === "standby" ? "badge-warn" : (a === "primary" ? "badge-ok" : "bg-secondary");
+      el("swBearerBefore").innerHTML = '<span class="stx-badge ' + cls + '">' +
+        (a === "standby" ? "容灾承载" : (a === "primary" ? "生产承载" : "承载未知")) +
+        '</span> ' + before;
+      el("swBearerAfter").textContent = after;
+      var dns = c.dns;
+      el("swDnsCfg").textContent = dns
+        ? ("DNS 配置：" + dns.domain + "（" + dns.provider +
+           (dns.container ? " · 容器 " + dns.container : "") +
+           (dns.conf_path ? " · " + dns.conf_path : "") + "）")
+        : "DNS 配置：未配置（完整切换将只做业务主备切换）";
+    }).catch(function () {
+      el("swBearerBefore").textContent = "承载探测失败";
+    });
+  }
+
+  function renderPre(r) {
+    el("swPreCard").classList.remove("d-none");
+    var ok = r.ready;
+    var html = '<div class="stx-alert stx-alert--' + (ok ? "success" : "warning") + ' py-2 small mb-2">' +
+      (ok ? "✓ 预检通过，可以执行切换" : "✗ 预检存在阻塞项，需处理后或勾选强制切换") + '</div>';
+    if ((r.risks || []).length) {
+      html += '<div class="small text-danger mb-1"><b>阻塞项</b></div><ul class="small mb-2">' +
+        r.risks.map(function (x) { return "<li>" + BKP.esc(x) + "</li>"; }).join("") + '</ul>';
+    }
+    if ((r.warnings || []).length) {
+      html += '<div class="small text-warning-emphasis mb-1"><b>提示</b></div><ul class="small mb-2">' +
+        r.warnings.map(function (x) { return "<li>" + BKP.esc(x) + "</li>"; }).join("") + '</ul>';
+    }
+    var s = r.snapshot || {}, p = s.primary || {}, st = s.standby || {}, d = s.dns || {};
+    html += '<div class="row g-2 small">' +
+      '<div class="col-md-4">主库：<b>' + BKP.esc((p.host || "-") + ":" + (p.port || "")) + '</b> ' +
+        (p.reachable ? '<span class="stx-badge stx-badge--success stx-badge--dot">可达</span>' : '<span class="stx-badge stx-badge--danger stx-badge--dot">不可达</span>') + '</div>' +
+      '<div class="col-md-4">备库：<b>' + BKP.esc((st.host || "-") + ":" + (st.port || "")) + '</b> ' +
+        (st.reachable ? '<span class="stx-badge stx-badge--success stx-badge--dot">可达</span>' : '<span class="stx-badge stx-badge--danger stx-badge--dot">不可达</span>') +
+        ' · IO=' + BKP.esc(String(st.io || "-")) + ' SQL=' + BKP.esc(String(st.sql || "-")) +
+        ' 延迟=' + BKP.esc(String(st.behind == null ? "-" : st.behind + "s")) + '</div>' +
+      '<div class="col-md-4">DNS：' + (d.domain ? BKP.esc(d.domain) + " → " + BKP.esc(d.resolved_ip || "-") +
+        (d.in_sync ? ' <span class="stx-badge stx-badge--success stx-badge--dot">一致</span>' : ' <span class="stx-badge stx-badge--danger stx-badge--dot">不一致</span>')
+        : '<span class="text-muted">未配置</span>') + '</div></div>';
+    var pos = r.replication_position || {};
+    if (pos.gtid_enabled) {
+      var lostN = (pos.primary_missing_on_standby || []).length;
+      var lagN = (pos.standby_missing_on_primary || []).length;
+      html += '<div class="row g-2 small mt-1 pt-2 border-top">' +
+        '<div class="col-md-12"><b>' + T("复制位点（GTID）") + '</b>：' +
+        '<span>' + T("主库") + "</span> " + (pos.primary_uuids || 0) + " " + T("个 GTID 段") +
+        " / <span>" + T("备库") + "</span> " + (pos.standby_uuids || 0) + " " + T("个 GTID 段") +
+        " · <span>" + T("主库尚未到达备库") + "</span> <b class='" + (lostN ? "text-danger" : "text-success") + "'>" + lostN + "</b> " + T("GTID 段") +
+        " · <span>" + T("备库领先主库") + "</span> <b class='" + (lagN ? "text-warning" : "text-success") + "'>" + lagN + "</b> " + T("GTID 段") +
+        "</div></div>";
+    }
+    el("swPreBody").innerHTML = html;
+    el("swRunBtn").disabled = false;
+    el("swState").textContent = ok ? "预检通过" : "预检有阻塞";
+    el("swState").className = "badge " + (ok ? "badge-ok" : "badge-warn");
+  }
+
+  function precheck() {
+    var lid = el("swLink").value;
+    if (!lid) return;
+    el("swPreBtn").disabled = true;
+    BKP.api("POST", "/api/disaster-links/" + lid + "/switch/precheck",
+      { direction: el("swDir").value, force: el("swForce").checked,
+        scope: el("swScope").value })
+      .then(renderPre)
+      .catch(function (e) { BKP.toast("预检失败: " + e.message, "danger"); })
+      .finally(function () { el("swPreBtn").disabled = false; });
+  }
+
+  function renderRun(run) {
+    currentRun = run;
+    el("swRunCard").classList.remove("d-none");
+    el("swRunStatus").textContent = run.status;
+    el("swRunStatus").className = "badge " + (run.status === "success" ? "badge-ok"
+      : run.status === "failed" ? "badge-fail"
+      : run.status === "cancelled" ? "badge-warn" : "badge-run");
+    el("swRunRto").textContent = run.rto_sec ? ("RTO " + Number(run.rto_sec).toFixed(1) + "s") : (run.phase || "");
+    el("swCancelBtn").classList.toggle("d-none", run.status !== "running");
+    var steps = run.steps || [];
+    el("swSteps").innerHTML = steps.length ? steps.map(function (s) {
+      var ic = s.ok ? '<span class="text-success">✔</span>' : '<span class="text-danger">✘</span>';
+      var det = s.detail && s.detail.error ? (" — " + BKP.esc(s.detail.error))
+        : (s.detail && Object.keys(s.detail).length ? (" — " + BKP.esc(JSON.stringify(s.detail).slice(0, 160))) : "");
+      return '<li class="list-group-item py-1">' + ic + " " + BKP.esc(s.name) +
+        ' <span class="text-muted">(' + (s.ms || 0) + 'ms)</span>' + det + '</li>';
+    }).join("") : '<li class="list-group-item py-1 text-muted">等待执行…</li>';
+    if (run.message) {
+      el("swManual").classList.remove("d-none");
+      el("swManualList").innerHTML = '<li>' + BKP.esc(run.message) + '</li>' +
+        ((run.precheck && run.precheck.warnings) || []).map(function (w) {
+          return "<li>" + BKP.esc(w) + "</li>";
+        }).join("");
+    }
+    if (run.status === "success" || run.status === "failed" ||
+        run.status === "blocked" || run.status === "cancelled") {
+      if (timer) { clearInterval(timer); timer = null; }
+      el("swState").textContent = run.status === "success" ? T("切换完成")
+        : run.status === "cancelled" ? T("切换已中止") : T("切换未完成");
+      el("swState").className = "badge " + (run.status === "success" ? "badge-ok"
+        : run.status === "cancelled" ? "badge-warn" : "badge-fail");
+      loadHistory();
+      loadStats();
+      if (run.id && (run.status === "failed" || run.status === "cancelled")) {
+        loadCompensation(run.id);
+      } else {
+        el("swCompBox").classList.add("d-none");
+      }
+    }
+  }
+
+  function poll(runId) {
+    if (timer) clearInterval(timer);
+    timer = setInterval(function () {
+      BKP.api("GET", "/api/dr/switch-runs/" + runId).then(renderRun)
+        .catch(function () { /* 轮询失败忽略，下次再试 */ });
+    }, 1200);
+  }
+
+  function execute() {
+    if (!el("swConfirm").checked) {
+      BKP.toast("请先勾选二次确认", "warning");
+      return;
+    }
+    var lid = el("swLink").value;
+    var body = {
+      direction: el("swDir").value, mode: el("swMode").value,
+      scope: el("swScope").value,
+      force: el("swForce").checked, confirm: true,
+    };
+    el("swRunBtn").disabled = true;
+    BKP.api("POST", "/api/disaster-links/" + lid + "/switch", body).then(function (r) {
+      if (r.status === "blocked") {
+        BKP.toast(r.message || "预检未通过", "warning", 6000);
+        if (r.precheck) renderPre(r.precheck);
+        el("swRunBtn").disabled = false;
+        return;
+      }
+      BKP.toast(body.mode === "dry_run" ? "预检完成（未执行切换）" : "切换作业已启动", "success");
+      renderRun({ id: r.run_id, status: "running", steps: [], phase: "启动中", precheck: r.precheck });
+      poll(r.run_id);
+    }).catch(function (e) {
+      BKP.toast("发起失败: " + e.message, "danger");
+      el("swRunBtn").disabled = false;
+    });
+  }
+
+  function cancelRun() {
+    if (!currentRun || !currentRun.id) return;
+    if (!confirm(T("确认中止本次切换？当前步骤会先执行完，随后的步骤不再执行。"))) return;
+    BKP.api("POST", "/api/dr/switch-runs/" + currentRun.id + "/cancel", {})
+      .then(function (r) {
+        BKP.toast(r.message || T("已发送中止请求"), "warning");
+        el("swCancelBtn").disabled = true;
+      })
+      .catch(function (e) {
+        BKP.toast(T("中止失败") + ": " + e.message, "danger");
+      });
+  }
+
+  function statCard(label, value, subHtml, cls) {
+    return '<div class="col-6 col-md-2"><div class="border rounded p-2 h-100">' +
+      '<div class="small text-muted">' + BKP.esc(label) + '</div>' +
+      '<div class="fs-5 fw-bold ' + (cls || "") + '">' + BKP.esc(value) + '</div>' +
+      '<div class="small text-muted">' + (subHtml || "") + '</div>' +
+      '</div></div>';
+  }
+
+  function loadStats() {
+    var days = el("swStatDays") ? el("swStatDays").value : 30;
+    BKP.api("GET", "/api/dr/switch-runs/stats?days=" + days).then(function (d) {
+      var done = d.success || 0;
+      var inSlo = done ? Math.round(done * (d.slo_hit_rate || 0) / 100) : 0;
+      var cards = "";
+      cards += statCard(T("切换次数"), String(d.total || 0),
+        '<span>' + T("成功") + "</span> " + done + " · <span>" + T("失败") + "</span> " + (d.failed || 0) +
+        " · <span>" + T("中止") + "</span> " + (d.cancelled || 0));
+      cards += statCard(T("成功率"), (d.success_rate || 0) + "%",
+        "<span>" + T("SLO 达标") + "</span> " + (d.slo_hit_rate || 0) + "%",
+        (d.success_rate || 0) >= 90 ? "text-success" : "text-warning");
+      cards += statCard(T("平均 RTO"), (d.avg_rto || 0) + "s",
+        "<span>" + T("SLO 目标") + "</span> " + (d.slo_rto_sec || 0) + "s");
+      cards += statCard(T("最大 RTO"), (d.max_rto || 0) + "s",
+        "<span>" + T("最快") + "</span> " + (d.min_rto || 0) + "s");
+      cards += statCard(T("达标次数"), String(inSlo),
+        "<span>" + T("SLO 目标内完成") + "</span> " + (d.slo_rto_sec || 0) + "s");
+      el("swStatCards").innerHTML = cards;
+      renderTrend(d.series || [], d.slo_rto_sec || 0);
+    }).catch(function () {
+      el("swStatCards").innerHTML = '<div class="col-12 text-muted small">' +
+        T("统计加载失败") + "</div>";
+    });
+  }
+
+  // RTO 趋势折线（纯 SVG，无外部依赖）
+  function renderTrend(series, slo) {
+    var pts = series.filter(function (s) { return s.rto > 0; });
+    var box = el("swStatTrend");
+    if (!pts.length) {
+      box.innerHTML = '<div class="text-muted small text-center py-3">' +
+        T("暂无成功的切换作业，无法绘制 RTO 趋势") + "</div>";
+      return;
+    }
+    var W = 900, H = 200, PL = 48, PR = 16, PT = 14, PB = 26;
+    var maxRto = 1;
+    pts.forEach(function (p) { if (p.rto > maxRto) maxRto = p.rto; });
+    if (slo > maxRto) maxRto = slo;
+    var n = pts.length;
+    var stepX = n > 1 ? (W - PL - PR) / (n - 1) : 0;
+    var xy = pts.map(function (p, i) {
+      var x = PL + (n > 1 ? stepX * i : (W - PL - PR) / 2);
+      var y = PT + (H - PT - PB) * (1 - p.rto / maxRto);
+      return { x: x, y: y, p: p };
+    });
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" ' +
+      'style="width:100%;height:200px">';
+    // 网格与刻度
+    for (var g = 0; g <= 4; g++) {
+      var gy = PT + (H - PT - PB) * g / 4;
+      var gv = Math.round(maxRto * (1 - g / 4));
+      svg += '<line x1="' + PL + '" y1="' + gy.toFixed(1) + '" x2="' + (W - PR) + '" y2="' + gy.toFixed(1) +
+        '" stroke="#e5e7eb" stroke-width="1"/>';
+      svg += '<text x="4" y="' + (gy + 4).toFixed(1) + '" font-size="10" fill="#94a3b8">' + gv + 's</text>';
+    }
+    // SLO 参考线
+    if (slo > 0 && slo <= maxRto) {
+      var sy = PT + (H - PT - PB) * (1 - slo / maxRto);
+      svg += '<line x1="' + PL + '" y1="' + sy.toFixed(1) + '" x2="' + (W - PR) + '" y2="' + sy.toFixed(1) +
+        '" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6 4"/>';
+      svg += '<text x="' + (W - PR - 58) + '" y="' + (sy - 4).toFixed(1) +
+        '" font-size="10" fill="#f59e0b">SLO ' + slo + 's</text>';
+    }
+    // 折线与点
+    var dpath = xy.map(function (q, i) {
+      return (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1);
+    }).join(" ");
+    svg += '<path d="' + dpath + '" fill="none" stroke="#0f766e" stroke-width="2"/>';
+    xy.forEach(function (q) {
+      var when = String(q.p.at || "").slice(5, 16).replace("T", " ");
+      svg += '<circle cx="' + q.x.toFixed(1) + '" cy="' + q.y.toFixed(1) + '" r="3.5" fill="#0f766e">' +
+        '<title>' + BKP.esc(when) + " · RTO " + q.p.rto + "s</title></circle>";
+    });
+    svg += "</svg>";
+    var cap = '<div class="small text-muted mt-1">' +
+      T("共 N 次成功切换（按时间正序）").replace("N", String(pts.length)) + "</div>";
+    box.innerHTML = svg + cap;
+  }
+
+  function loadCompensation(runId) {
+    BKP.api("GET", "/api/dr/switch-runs/" + runId + "/compensation")
+      .then(function (c) {
+        el("swCompBox").classList.remove("d-none");
+        el("swCompTitle").textContent = T("失败处置建议");
+        el("swCompDiag").innerHTML = BKP.esc(c.diagnosis || "");
+        var acts = c.actions || [];
+        el("swCompActions").innerHTML = acts.map(function (a, i) {
+          var btn = a.executable
+            ? '<button class="stx-btn stx-btn--sm me-2" data-cmp="' + i + '">' +
+              BKP.esc(a.label) + "</button>"
+            : "";
+          return '<div class="mb-1">' + btn + '<span class="small text-muted">' +
+            BKP.esc(a.hint || "") + "</span></div>";
+        }).join("");
+        el("swCompActions").dataset.actions = JSON.stringify(acts);
+        el("swCompTools").dataset.runId = runId;
+        el("swCompTools").innerHTML =
+          '<button class="stx-btn stx-btn--sm stx-btn--outline" id="swCompRbBtn">' +
+          '<i class="bi bi-journal-text me-1"></i>' + T("生成处置剧本") + "</button>";
+      })
+      .catch(function () {
+        el("swCompBox").classList.add("d-none");
+      });
+  }
+
+  // 把补偿建议编排成可审批的恢复剧本（只生成，不自动执行）
+  function genRunbook() {
+    var rid = el("swCompTools").dataset.runId;
+    if (!rid) return;
+    if (!confirm(T("确认生成处置剧本") + "\n" +
+        T("剧本只生成不执行，需在「恢复剧本」页发起并逐步审批"))) return;
+    BKP.api("POST", "/api/dr/switch-runs/" + rid + "/compensation/runbook", {})
+      .then(function (r) {
+        BKP.toast(T("处置剧本已生成") + "（剧本 " + r.runbook_id + "）", "success", 6000);
+        window.location.href = "/runbook";
+      })
+      .catch(function (e) {
+        BKP.toast(T("生成处置剧本失败") + ": " + e.message, "danger");
+      });
+  }
+
+  function runCompensation(idx) {
+    var acts = [];
+    try { acts = JSON.parse(el("swCompActions").dataset.actions || "[]"); } catch (e) { }
+    var a = acts[idx];
+    if (!a || !a.executable) return;
+    if (!confirm(T("确认执行补偿动作") + "：" + a.label + "\n" + (a.hint || ""))) return;
+    var lid = el("swLink").value;
+    BKP.api("POST", "/api/disaster-links/" + lid + "/switch", {
+      direction: a.direction || "failover", mode: "execute",
+      scope: a.scope || "dns_only", force: false, confirm: true,
+    }).then(function (r) {
+      if (r.status === "blocked") {
+        BKP.toast(r.message || T("预检未通过"), "warning", 6000);
+        if (r.precheck) renderPre(r.precheck);
+        return;
+      }
+      BKP.toast(T("补偿作业已启动"), "success");
+      renderRun({ id: r.run_id, status: "running", steps: [], phase: T("启动中"), precheck: r.precheck });
+      poll(r.run_id);
+    }).catch(function (e) {
+      BKP.toast(T("补偿动作发起失败") + ": " + e.message, "danger");
+    });
+  }
+
+  function loadHistory() {
+    BKP.api("GET", "/api/dr/switch-runs?limit=30").then(function (d) {
+      var rows = d.items || [];
+      var tb = el("swHistory");
+      if (!rows.length) {
+        tb.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-3">暂无切换作业</td></tr>';
+        return;
+      }
+      var scopeName = { full: "业务+DNS", business: "仅业务", dns_only: "仅DNS" };
+      tb.innerHTML = rows.map(function (r) {
+        return '<tr><td>' + r.id + '</td><td class="small">' + BKP.esc(r.link_name || "") + '</td>' +
+          '<td class="small">' + (r.direction === "failback" ? "回切" : "切换") + '</td>' +
+          '<td class="small">' + (r.mode === "dry_run" ? "仅预检" : "执行") + '</td>' +
+          '<td class="small">' + (scopeName[r.scope] || "业务+DNS") + '</td>' +
+          '<td>' + statusPill(r.status) + '</td>' +
+          '<td>' + (r.rto_sec ? Number(r.rto_sec).toFixed(1) + "s" : "—") + '</td>' +
+          '<td class="small">' + BKP.esc(r.operator || "-") + '</td>' +
+          '<td class="small">' + BKP.esc((r.started_at || "").slice(0, 19).replace("T", " ")) + '</td>' +
+          '<td class="text-end"><button class="stx-btn stx-btn--sm stx-btn--outline" data-run="' + r.id + '">明细</button></td></tr>';
+      }).join("");
+    });
+  }
+
+  el("swLink").addEventListener("change", onLinkChange);
+  el("swDir").addEventListener("change", function () {
+    var lid = el("swLink").value;
+    if (lid) loadContext(lid);
+  });
+  el("swScope").addEventListener("change", function () {
+    var s = el("swScope").value;
+    var note = { full: "", business: "（不动 DNS：切换后应用需改连新主地址，或随后执行「仅 DNS 牵引」）",
+                 dns_only: "（不碰数据库：只改 DNS 解析，用于业务切换已完成后的流量牵引）" }[s] || "";
+    el("swScope").title = note;
+  });
+  el("swPreBtn").addEventListener("click", precheck);
+  el("swRunBtn").addEventListener("click", execute);
+  el("swCancelBtn").addEventListener("click", cancelRun);
+  el("swStatDays").addEventListener("change", loadStats);
+  el("swCompActions").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-cmp]");
+    if (!b) return;
+    runCompensation(b);
+  });
+  el("swCompTools").addEventListener("click", function (e) {
+    if (e.target.closest("#swCompRbBtn")) genRunbook();
+  });
+  el("swHistory").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-run]");
+    if (!b) return;
+    BKP.api("GET", "/api/dr/switch-runs/" + b.dataset.run).then(renderRun)
+      .catch(function (er) { BKP.toast("加载明细失败: " + er.message, "danger"); });
+  });
+
+  loadLinks().then(loadHistory).catch(function (e) {
+    BKP.toast("加载链路失败: " + e.message, "danger");
+  });
+  loadStats();
+  var wantRun = q.get("run_id");
+  if (wantRun) {
+    BKP.api("GET", "/api/dr/switch-runs/" + wantRun).then(renderRun)
+      .catch(function () { });
+  }
+})();
+</script>
+{% endblock %}

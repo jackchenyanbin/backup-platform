@@ -1,0 +1,77 @@
+# AIDBM（AI 原生智能数据库灾备管理平台） - Python 依赖
+# 安装：pip install -r requirements.txt
+
+Flask>=3.0
+APScheduler>=3.10          # 后台定时调度（必选）
+cryptography>=3.3          # 目录灾备包 AES-256-GCM 与平台 SSH 加密依赖
+paramiko>=3.0              # SSH/SFTP 远程通道（所有数据库备份/恢复/远程操作，必选）
+PyYAML>=6.0                # 支持 config.yaml 配置（当前以 config.json/环境变量为主，可注释）
+
+# ---------- 直连驱动（连接测试 / 拉库列表 / 数据对比 / 数据同步，无需 Java）----------
+pymysql>=1.1               # MySQL / MariaDB 直连（纯 Python）
+psycopg2-binary>=2.9       # PostgreSQL 直连；KingbaseES 协议兼容，同一驱动可用
+oracledb>=2.0              # Oracle 瘦客户端直连（纯 Python，免装 Instant Client；12.1+）
+zstandard>=0.22            # zstd 产物校验/解压（备份后自动校验 L2 读产物头；纯 Python 回退不可用时必需）
+
+# ---------- 准 CDP 实时备份（可选加速依赖）----------
+watchdog>=4.0              # 文件事件驱动加速：Linux=inotify / Windows=ReadDirectoryChangesW
+                           # 【可选】未安装时自动降级为高频轮询，功能不缺失，仅 RPO 变差
+
+# ---------- 报表导出（Word / PDF，可选）----------
+# 未安装时导出接口返回 400 与明确提示（CSV 不受影响），功能优雅降级
+openpyxl>=3.1             # 网络设备 Excel 模板和批量导入
+python-docx>=1.1           # Word(.docx) 报告生成
+reportlab>=4.0             # PDF 报告生成
+
+# ---------- 三级存储（MinIO / S3，必选启用三级存储时）----------
+# 未安装时存储页提示 SDK 未安装、MinIO/S3 功能不可用（本地导出不受影响）
+minio>=7.1                 # MinIO / S3 兼容对象存储 SDK（L1/L2 后端共用）
+
+# ---------- JDBC 兜底通道（可选，默认不安装）----------
+# 仅当原生驱动缺失或服务端不支持直连（如 Oracle 11g 瘦模式）时作为兜底：
+# 需要 jpype1 + jaydebeapi + 本机 JDK/JRE（8+）+ drivers/ 下的驱动 jar。
+# 离线环境无 Java 时无需安装——连接测试/拉库列表/数据对比均走上面的原生直连。
+# jpype1>=1.5
+# jaydebeapi>=1.2.3
+
+# 说明（不 pip 安装，仅记录）：
+# pyinotify      —— 仅 Linux，功能被 watchdog 覆盖，不引入
+# inotify_simple —— 仅 Linux，同上，不引入
+# pywin32        —— Windows RDCW 已由 watchdog 内建 ctypes 封装，不引入
+#
+# 外部二进制（非 pip，需自行安装并加入 PATH）：
+# mysqlbinlog / mysql        —— MySQL/MariaDB binlog 持续拉流与位点探测
+# pg_receivewal / psql       —— PostgreSQL WAL 持续 shipping 与 LSN 探测
+# 缺失时守护自动降级为位点采样模式（PITR 不可用，UI 明确告警）
+
+# ---------- T06 信创数据库 CDC（全部可选，默认不安装）----------
+# 下列驱动**一律保持注释**：部分包非 PyPI 公开分发（随数据库客户端安装），
+# 直接放开会让 `pip install -r requirements.txt` 整体失败。
+# 平台已对每个驱动做 try/except ImportError 探测，缺失时自动降级为仿真模式，
+# 只在「实时备份 → 自检」面板给出安装指引，功能不会中断。
+#
+# Oracle（LogMiner 轨道，直连已内置 oracledb 瘦客户端，此处为 CDC 深度功能）：
+# cx_Oracle>=8.3           —— pip install cx_Oracle（需 Oracle Instant Client）
+#
+# Kingbase 人大金仓（WAL 流复制轨道）：
+# ksycopg2                 —— 非 PyPI，随 KingbaseES 客户端安装包提供
+#                             （直连通道已可直接复用 psycopg2-binary，协议兼容）
+#
+# Dameng 达梦（LOGMNR 轨道 + 直连通道）：
+# dmPython                 —— 非 PyPI，随达梦客户端 drivers/python 目录提供
+#                             安装：cd <DM_HOME>/drivers/python/dmPython && python setup.py install
+#
+# 外部二进制（非 pip）：
+# sqlplus                  —— Oracle 位点探测回退（可选，驱动可用时不需要）
+# ksql                     —— Kingbase 位点探测回退（可选）
+# disql                    —— Dameng 位点探测回退（可选）
+pymssql>=2.2  # SQL Server 同步驱动（离线包随附 wheel）
+pymongo>=4.6
+redis>=5.0
+
+# ---------- JDBC 兜底通道（驱动缺失/异构同步对比时经 Java 桥接，可选）----------
+# 使用条件：本机已装 JRE 11+；驱动 jar 位于 drivers/ 目录（随代码仓库分发）
+JayDeBeApi>=1.2.3          # JDBC 桥接
+JPype1>=1.5                # JVM 进程内嵌
+mysql-replication>=0.46    # MySQL binlog 解析（准 CDP 实时备份/增量同步）
+redis>=5.0                 # Redis 备份/巡检
