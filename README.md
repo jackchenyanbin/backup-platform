@@ -1,17 +1,18 @@
 
-# PostgreSQL 集群一键部署工具
+# 数据库与中间件一键部署平台
 
 ![Python Version](https://img.shields.io/badge/python-3.6%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Platform](https://img.shields.io/badge/platform-CentOS%207%2B-lightgrey)
+![Platform](https://img.shields.io/badge/platform-CentOS%207%2B%20%7C%20Rocky%20Linux-lightgrey)
 
-> 无需复杂配置，一键搭建 PostgreSQL 单机 / 主从流复制 / Patroni+etcd 高可用集群，支持批量部署，自动优化系统参数，内置备份脚本与巡检用户。
+> 无需复杂配置，一键搭建 PostgreSQL 单机 / 主从流复制 / Patroni+etcd 高可用集群；内置 Web 图形化部署平台，扩展支持 Nginx / Redis / MinIO / MySQL / Kafka / Nacos 六大组件，在线/离线双链路、实时进度、配置预览编辑、一键卸载。
 
 ---
 
 ## 目录
 
 - [简介](#简介)
+- [Web 部署平台（多组件）](#web-部署平台多组件)
 - [功能特性](#功能特性)
 - [系统要求](#系统要求)
 - [快速开始](#快速开始)
@@ -41,6 +42,50 @@
 - 内置详细的日志记录，便于故障排查
 
 **适用场景**：开发测试环境、生产环境快速搭建 PG 集群，尤其适合需要批量部署多套集群或高可用容灾的运维场景。
+
+---
+
+## Web 部署平台（多组件）
+
+除命令行工具外，项目内置 **图形化 Web 部署平台**（`deploykit/` 插件式组件框架 + `server/` FastAPI 后端 + 纯 meta 驱动前端），在浏览器中完成选组件 → 选模式 → 填机器与参数 → 预览/编辑配置 → 部署 → 看进度 → 查状态 → 卸载全流程。
+
+### 启动方式
+
+```bash
+pip3 install paramiko fastapi uvicorn pymysql psycopg2-binary
+
+# 方式一：浏览器访问 http://127.0.0.1:8765
+python server/app.py
+
+# 方式二：桌面窗口（pywebview 壳，需 pip install pywebview）
+python desktop.py
+```
+
+### 组件矩阵
+
+| 组件 | 部署模式 | 机器数 | 安装介质 | 默认端口 |
+|------|----------|--------|----------|----------|
+| PostgreSQL | 单机 / 主从流复制 / HA（Patroni+etcd） | 1 / ≥2 / 3 | 官方源码包编译 | 5785 |
+| Nginx | 单机（多台逐机独立部署） | 1~8 | 1.26 stable 源码编译 | 80 |
+| Redis | 单机 / 主从（1主N从） | 1~8 / 2~8 | 7.2 源码编译 | 6379 |
+| MinIO | 单机 / 分布式（每节点 2 盘） | 1~8 / 3~8 | 官方单二进制 | 9000 / 9001 |
+| MySQL | 单机 / 主从（GTID 自动定位） | 1~8 / 2~8 | 8.0.28 官方二进制包 | 3306 |
+| Kafka | 单机 / 集群（KRaft 免 ZooKeeper） | 1~8 / 3 | 3.9.1 官方 tgz + Java 21 | 9092 / 9093 |
+| Nacos | 单机（Derby/MySQL/PG 三选）/ 集群（外接 MySQL/PG） | 1~8 / 3 | 3.3.1 官方 tgz + Java 21（内置 PG 插件/驱动） | 8848（+gRPC/Raft）/ 控制台 8080 |
+| JDK | 单机（多台逐机独立部署，同机可切版本） | 1~8 | Liberica full 最新构建：17.0.21.1+5 / 21.0.13.1+5 / 25.0.5.1+5 | 无 |
+
+### 平台特性
+
+- **在线/离线双链路**：在线自动多源下载（华为云/GitHub 加速等）；离线包由辅助机一键制作（发行包 + RPM 依赖闭包，安装前 NVR 过滤），目标机零联网部署
+- **实时进度**：WebSocket 推送阶段/百分比/逐机状态，支持取消
+- **配置预览与编辑**：部署前预览全部配置文件，可编辑段保存后生效；引擎自动生成段（角色/复制/集群成员/鉴权密钥）只读或强制重写，防误改
+- **部署后功能验证**：每组件内置真实功能校验（如 MySQL GTID 复制、Kafka 建题验副本、Nacos 跨节点配置读写）
+- **安全默认值**：Redis requirepass / MinIO 账号密码 / MySQL root 密码表单必填；Nacos 强制开启鉴权并自动用表单密码初始化管理员 nacos（3.x 无默认密码）
+- **外接数据库免 SSH**：Nacos 外接 MySQL/PG 只需地址/账号/密码，控制端直连自动建库导官方 schema（填了库主机 SSH 密码则经 SSH 执行）；表单内置「测试连接」按钮预检连通性
+- **一键卸载零残留**：停服务 → 删 unit/目录/专用用户 → 残留检查；每组件自动安装日志清理定时器（保留 30 天 / 上限 5GB）
+- **任务历史分页**：部署/制作/卸载任务全量入库，分页查询
+
+> 目标机要求：RPM 系发行版（实测 Rocky Linux 10.x），root SSH 可达；组件细节见 `deploykit/components/` 各模块。
 
 ---
 

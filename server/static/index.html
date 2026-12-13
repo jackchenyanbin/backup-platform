@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>组件部署平台</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/static/css/style.css?v=3.5.1">
+<script src="/static/vendor/vue.global.prod.js?v=3.5.1"></script>
+</head>
+<body>
+<div id="app" v-cloak>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">DK</div>
+      <div>
+        <div class="brand-name">组件部署平台</div>
+        <div class="brand-ver">v{{ meta.version }} · 在线 / 离线</div>
+      </div>
+    </div>
+    <nav>
+      <a v-for="p in pages" :key="p.key" :class="{active: page===p.key}" @click="page=p.key">
+        <span class="nav-ico" v-html="p.icon"></span>{{ p.name }}
+        <span v-if="p.key==='progress' && task.status==='running'" class="dot-run"></span>
+      </a>
+    </nav>
+    <div class="side-foot">
+      <div v-if="runningId" class="running-tip" @click="openTask(runningId)">
+        ● 任务执行中，点击查看
+      </div>
+      <div v-else class="idle-tip">○ 空闲，可发起任务</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- ============ 部署向导 ============ -->
+    <section v-if="page==='wizard'">
+      <h1>部署向导</h1>
+      <div class="wizard-head">
+        <div class="steps">
+          <div v-for="(s,i) in ['组件与模式','目标机器','组件参数','确认提交']" :key="i"
+               :class="['step','click',{on: wizard.step===i+1, done: wizard.step>i+1}]"
+               @click="gotoStep(i+1)" :title="'跳转到：'+s">
+            <span class="step-n">{{ wizard.step>i+1 ? '✓' : i+1 }}</span>{{ s }}
+          </div>
+        </div>
+        <div class="wizard-comp" title="当前部署组件">
+          <span class="comp-badge sm">{{ (curSpec||{}).badge }}</span>
+          <b>{{ compName(wizard.component) }}</b>
+          <span class="chip">{{ modeName(wizard.mode) }}</span>
+          <span class="chip">{{ wizard.offline ? '离线' : '在线' }}</span>
+        </div>
+      </div>
+
+      <!-- 步骤 1：组件与模式 -->
+      <div v-if="wizard.step===1" class="card">
+        <h2>选择组件</h2>
+        <div class="comp-grid">
+          <div v-for="c in meta.components" :key="c.key"
+               :class="['comp-card',{sel: wizard.component===c.key}]" @click="wizard.component=c.key">
+            <span class="comp-badge">{{ c.badge }}</span>
+            <span class="comp-info"><b>{{ c.name }}</b><span class="comp-desc">{{ c.desc }}</span></span>
+          </div>
+        </div>
+        <h2>选择部署模式</h2>
+        <div class="mode-grid">
+          <div v-for="m in modeCards" :key="m.key" :class="['mode-card',{sel: wizard.mode===m.key}]"
+               @click="wizard.mode=m.key">
+            <div class="mode-title">{{ m.name }}</div>
+            <div class="mode-desc">{{ m.desc }}</div>
+            <div class="mode-n">{{ m.n }}</div>
+          </div>
+        </div>
+        <h2>安装来源</h2>
+        <div class="src-row">
+          <label :class="['src-card',{sel: !wizard.offline}]">
+            <input type="radio" :value="false" v-model="wizard.offline">
+            <b>在线部署</b><span>目标机可访问 yum 源 / 互联网，依赖在线安装</span>
+          </label>
+          <label :class="['src-card',{sel: wizard.offline}]">
+            <input type="radio" :value="true" v-model="wizard.offline">
+            <b>离线部署</b><span>目标机完全断网，全部组件由离线包携带</span>
+          </label>
+        </div>
+        <div class="btn-row"><button class="primary" @click="wizard.step=2">下一步</button></div>
+      </div>
+
+      <!-- 步骤 2：机器 -->
+      <div v-if="wizard.step===2" class="card">
+        <h2>目标机器 <small>{{ modeHint }}</small></h2>
+        <table class="host-table">
+          <thead><tr>
+            <th>角色</th><th>IP 地址</th><th>SSH 端口</th><th>用户名</th><th>密码</th>
+            <th v-if="curMode && curMode.node_name">节点名</th><th>连接测试</th>
+            <th v-if="curMode && curMode.hosts.max > curMode.hosts.min"></th>
+          </tr></thead>
+          <tbody>
+            <tr v-for="(h,i) in wizard.hosts" :key="i">
+              <td><span class="role-tag">{{ hostRole(i) }}</span></td>
+              <td><input v-model.trim="h.ip" :class="{invalid: h._miss && h._miss.ip}" placeholder="如 192.168.100.134"
+                         @input="h._miss && (h._miss.ip=false)"></td>
+              <td><input v-model.number="h.ssh_port" class="w60"></td>
+              <td><input v-model.trim="h.ssh_user" class="w90" :class="{invalid: h._miss && h._miss.ssh_user}"
+                         @input="h._miss && (h._miss.ssh_user=false)"></td>
+              <td><pwd-input v-model="h.ssh_pass" :class="{invalid: h._miss && h._miss.ssh_pass}"
+                             @update:model-value="h._miss && (h._miss.ssh_pass=false)"></pwd-input></td>
+              <td v-if="curMode && curMode.node_name"><input v-model.trim="h.node_name" class="w90" :placeholder="'node'+(i+1)"></td>
+              <td>
+                <button class="mini" :disabled="h._testing" @click="testConn(h)">
+                  {{ h._testing ? '测试中…' : '测试' }}
+                </button>
+                <span v-if="h._test" :class="h._test.ok?'ok-text':'err-text'">{{ h._test.msg }}</span>
+              </td>
+              <td v-if="curMode && curMode.hosts.max > curMode.hosts.min">
+                <button v-if="canRemove(i)" class="mini danger" @click="wizard.hosts.splice(i,1)">移除</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <button v-if="canAddHost" class="mini" @click="addHost">{{ addLabel }}</button>
+        <p v-if="wizard.error" class="err-text">{{ wizard.error }}</p>
+        <div class="btn-row">
+          <button @click="wizard.step=1">上一步</button>
+          <button class="primary" @click="gotoStep(3)">下一步</button>
+        </div>
+      </div>
+
+      <!-- 步骤 3：参数（schema 动态渲染） -->
+      <div v-if="wizard.step===3" class="card">
+        <h2>{{ compName(wizard.component) }} 参数</h2>
+        <div class="form-grid">
+          <label v-for="f in paramFields" :key="f.key" :class="{wide: f.wide}">{{ f.label }}
+            <select v-if="f.type==='select'" v-model="wizard.params[f.key]">
+              <option v-for="o in f.options" :key="o" :value="o">{{ o }}</option>
+            </select>
+            <pwd-input v-else-if="f.type==='password'" v-model="wizard.params[f.key]" :placeholder="f.placeholder||''"
+                       :class="{invalid: wizard.params._miss && wizard.params._miss[f.key]}"
+                       @update:model-value="clearMiss(f.key)"></pwd-input>
+            <input v-else-if="f.type==='number'" type="number" v-model.number="wizard.params[f.key]"
+                   :class="{invalid: wizard.params._miss && wizard.params._miss[f.key]}" @input="clearMiss(f.key)">
+            <input v-else v-model.trim="wizard.params[f.key]" :placeholder="f.placeholder||''"
+                   :class="{invalid: wizard.params._miss && wizard.params._miss[f.key]}" @input="clearMiss(f.key)">
+            <span v-if="f.test_db" class="db-test-row">
+              <button type="button" class="mini" :disabled="dbTesting" @click="testDbConn">
+                {{ dbTesting ? '测试中…' : '测试连接' }}
+              </button>
+              <span v-if="dbTestResult" :class="dbTestResult.ok ? 'ok-text' : 'err-text'">{{ dbTestResult.msg }}</span>
+            </span>
+            <small v-if="f.hint" class="hint">{{ f.hint }}</small>
+          </label>
+        </div>
+        <template v-if="wizard.offline && offlineField">
+          <h2>离线包</h2>
+          <div class="form-grid">
+            <label class="wide">{{ offlineField.label }}
+              <input v-model.trim="wizard.params[offlineField.key]" :placeholder="offlineField.placeholder||''"
+                     :class="{invalid: wizard.params._miss && wizard.params._miss[offlineField.key]}"
+                     @input="clearMiss(offlineField.key)">
+              <small v-if="offlineField.hint" class="hint">{{ offlineField.hint }}</small>
+            </label>
+          </div>
+          <div v-if="bundles.length" class="bundle-pick">
+            <span>已制作的离线包：</span>
+            <a v-for="b in bundles" :key="b.path" @click="wizard.params[offlineField.key]=b.path">
+              {{ b.name }} ({{ b.size_mb }}MB)
+            </a>
+          </div>
+          <p class="hint">没有离线包？到「离线包制作」页生成（控制端需可联网，另需一台同 OS 辅助机收集 RPM）。</p>
+        </template>
+        <template v-else-if="packageFields.length">
+          <h2>安装包</h2>
+          <div class="form-grid">
+            <label v-for="f in packageFields" :key="f.key" class="wide">{{ f.label }}
+              <span v-if="f.type==='file'" class="file-row">
+                <input v-model.trim="wizard.params[f.key]" :placeholder="f.placeholder||''"
+                       :class="{invalid: wizard.params._miss && wizard.params._miss[f.key]}"
+                       @input="clearMiss(f.key)">
+                <button class="mini" @click="openPicker(wizard.params, f.key)">选择文件</button>
+              </span>
+              <input v-else v-model.trim="wizard.params[f.key]" :placeholder="f.placeholder||''"
+                     :class="{invalid: wizard.params._miss && wizard.params._miss[f.key]}"
+                     @input="clearMiss(f.key)">
+              <small v-if="f.hint" class="hint">{{ f.hint }}</small>
+            </label>
+          </div>
+        </template>
+        <h2>配置文件预览 <small>可直接编辑，部署时按编辑内容生效；不改则用默认值</small></h2>
+        <div v-if="conf.loading" class="hint">正在生成配置预览…</div>
+        <p v-if="conf.error" class="err-text">{{ conf.error }} <button class="mini" @click="loadConfPreview">重试</button></p>
+        <template v-if="conf.files.length">
+          <div class="conf-tabs">
+            <button v-for="(f,i) in conf.files" :key="f.key"
+                    :class="['conf-tab',{on: conf.tab===i}]" @click="conf.tab=i">
+              {{ f.name }}<span v-if="isConfEdited(f)" class="conf-dot" title="已编辑">●</span>
+            </button>
+            <button class="mini" :disabled="conf.loading" @click="refreshConf">刷新预览</button>
+          </div>
+          <p v-if="conf.stale" class="warn-text">机器或参数已变化，建议点「刷新预览」重新生成（会丢弃已编辑内容）。</p>
+          <p class="hint">{{ conf.files[conf.tab].note }}</p>
+          <textarea class="conf-editor mono" v-model="conf.files[conf.tab].content" spellcheck="false"
+                    :readonly="conf.files[conf.tab].readonly"></textarea>
+          <div class="conf-actions">
+            <span v-if="conf.files[conf.tab].readonly" class="hint">此段由引擎按表单参数自动生成（只读）；如需修改密码等请回到上方参数表单</span>
+            <template v-else>
+              <span v-if="isConfEdited(conf.files[conf.tab])" class="warn-text">已编辑，部署时将按此内容生效</span>
+              <span v-else class="hint">当前为默认内容</span>
+              <button class="mini" :disabled="!isConfEdited(conf.files[conf.tab])" @click="restoreConf(conf.files[conf.tab])">恢复此文件默认</button>
+            </template>
+          </div>
+        </template>
+        <p v-if="wizard.error" class="err-text">{{ wizard.error }}</p>
+        <div class="btn-row">
+          <button @click="wizard.step=2">上一步</button>
+          <button class="primary" @click="gotoStep(4)">下一步</button>
+        </div>
+      </div>
+
+      <!-- 步骤 4：确认 -->
+      <div v-if="wizard.step===4" class="card">
+        <h2>确认部署信息</h2>
+        <table class="kv">
+          <tr><td>组件</td><td><span class="comp-badge sm">{{ (curSpec||{}).badge }}</span> {{ compName(wizard.component) }}</td></tr>
+          <tr><td>部署模式</td><td>{{ modeName(wizard.mode) }} · {{ wizard.offline ? '离线' : '在线' }}</td></tr>
+          <tr><td>目标机器</td><td>
+            <span v-for="(h,i) in wizard.hosts" :key="i" class="chip">{{ hostRole(i) }} {{ h.ip }}</span>
+          </td></tr>
+          <tr v-for="f in summaryFields" :key="f.key"><td>{{ f.label }}</td><td>{{ wizard.params[f.key] }}</td></tr>
+          <tr><td>安装包</td><td>
+            <template v-if="wizard.offline">{{ offlineField && wizard.params[offlineField.key] }}</template>
+            <template v-else><div v-for="f in packageFields" :key="f.key">{{ f.short || f.label }}：{{ wizard.params[f.key] || '在线下载' }}</div></template>
+          </td></tr>
+          <tr><td>配置文件</td><td>
+            <span v-if="confEditedCount" class="warn-text">已自定义 {{ confEditedCount }} 个配置段</span>
+            <span v-else>默认配置</span>
+            <button class="mini" @click="wizard.step=3">查看/编辑</button>
+          </td></tr>
+        </table>
+        <p class="hint">提交后可在「任务进度」页实时查看阶段进度与日志，支持中途取消（不自动回滚）。</p>
+        <div class="btn-row">
+          <button @click="wizard.step=3">上一步</button>
+          <button class="primary big" :disabled="submitting" @click="submitDeploy">
+            {{ submitting ? '提交中…' : '开始部署' }}
+          </button>
+        </div>
+        <p v-if="wizard.error" class="err-text">{{ wizard.error }}</p>
+      </div>
+    </section>
+
+    <!-- ============ 任务进度 ============ -->
+    <section v-if="page==='progress'">
+      <h1>任务进度 <small v-if="task.id">{{ task.title }}</small></h1>
+      <div v-if="!task.id" class="card empty">
+        暂无任务。从「部署向导」发起部署，或在「历史任务」中查看过往任务。
+      </div>
+      <template v-else>
+        <div class="card">
+          <div class="progress-head">
+            <span :class="['status-badge', task.status]">{{ statusText(task.status) }}</span>
+            <span class="stage-label">{{ task.stageLabel || '准备中' }}</span>
+            <span class="percent">{{ task.percent }}%</span>
+            <button v-if="task.status==='running'" class="mini danger" @click="cancelTask">取消任务</button>
+          </div>
+          <div class="bar"><div class="bar-in" :class="{fail: task.status==='failed'||task.status==='cancelled'}"
+               :style="{width: task.percent+'%'}"></div></div>
+          <div class="host-chips">
+            <span v-for="(s,h) in task.hosts" :key="h" :class="['chip','host-'+s.status]">
+              {{ h }} · {{ hostStatusText(s.status) }}<em v-if="s.detail">（{{ s.detail }}）</em>
+            </span>
+          </div>
+          <p v-if="task.error" class="err-text">{{ task.error }}</p>
+          <p v-if="task.bundle" class="ok-text">离线包已生成：{{ task.bundle }}</p>
+        </div>
+        <div class="card log-card">
+          <div class="log-head">
+            <b>执行日志</b>
+            <label class="autoscroll"><input type="checkbox" v-model="autoScroll"> 自动滚动</label>
+            <button class="mini" @click="task.logs=[]">清屏</button>
+          </div>
+          <div class="log-box" ref="logBox">
+            <div v-if="logInfo.total" class="log-earlier">
+              <button v-if="logInfo.hasEarlier" class="mini" :disabled="logInfo.loading" @click="loadEarlier">
+                {{ logInfo.loading ? '加载中…' : '加载更早日志' }}
+              </button>
+              <span class="hint">已加载 {{ task.logs.length }} 条日志 / 共 {{ logInfo.total }} 条事件</span>
+            </div>
+            <div v-for="(l,i) in task.logs" :key="i" :class="['log-line', l.level]">
+              <span class="log-ts">{{ l.ts }}</span>{{ l.message }}
+            </div>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <!-- ============ 集群状态 ============ -->
+    <section v-if="page==='status'">
+      <h1>集群状态 <button class="mini" @click="loadDeployTasks(1)">刷新</button></h1>
+      <div class="card">
+        <table class="grid">
+          <thead><tr><th>任务</th><th>组件</th><th>模式</th><th>状态</th><th>开始时间</th><th>结束时间</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr v-for="t in deployTasks" :key="t.id" :class="{'row-sel': statusTaskId===t.id}">
+              <td class="title-cell">{{ t.title }}</td>
+              <td><span class="comp-badge sm">{{ compName(t.component || 'pg') }}</span></td>
+              <td>{{ modeName(t.mode, t.component) }}</td>
+              <td><span :class="['status-badge', t.status]">{{ statusText(t.status) }}</span></td>
+              <td>{{ t.created_at }}</td><td>{{ t.finished_at || '-' }}</td>
+              <td class="ops">
+                <button class="mini" :disabled="statusLoading" @click="quickStatus(t.id, t.title)">
+                  {{ statusLoading && statusTaskId===t.id ? '查询中…' : '状态' }}
+                </button>
+                <button class="mini" @click="openTask(t.id)">日志</button>
+              </td>
+            </tr>
+            <tr v-if="!deployTasks.length"><td colspan="7" class="empty">暂无部署任务</td></tr>
+          </tbody>
+        </table>
+        <pager :page="depPage" :page-size="PAGE_SIZE" :total="depTotal" @change="loadDeployTasks($event)"/>
+        <p class="hint">点「状态」查询目标机服务状态 / 角色 / 复制链路（需目标机 SSH 可达），结果显示在下方。</p>
+      </div>
+      <div id="status-result">
+      <div v-if="statusLoading" class="card empty">正在逐机 SSH 查询集群状态…（机器不可达时需等待连接超时）</div>
+      <div v-if="statusData" class="toolbar status-bar">
+        <b>{{ statusTitle || '已选任务' }}</b>
+        <button class="mini" :disabled="statusLoading" @click="loadStatus">刷新状态</button>
+      </div>
+      <!-- PG 专属视图（角色/复制/Patroni/etcd） -->
+      <template v-if="isPgStatus">
+        <div class="card">
+          <h2>节点（{{ modeName(statusData.mode) }}）</h2>
+          <table class="grid">
+            <thead><tr><th>IP</th><th>PG 状态</th><th>角色</th><th>版本</th><th>运行时长</th></tr></thead>
+            <tbody><tr v-for="n in statusData.nodes" :key="n.ip">
+              <td>{{ n.ip }}</td>
+              <td><span :class="['pill', n.pg]">{{ n.pg }}</span></td>
+              <td>{{ n.role || '-' }}</td><td>{{ n.detail || '-' }}</td><td>{{ n.uptime || '-' }}</td>
+            </tr></tbody>
+          </table>
+        </div>
+        <div class="card" v-if="statusData.replication && statusData.replication.length">
+          <h2>复制链路</h2>
+          <table class="grid">
+            <thead><tr><th>客户端</th><th>状态</th><th>同步模式</th></tr></thead>
+            <tbody><tr v-for="(r,i) in statusData.replication" :key="i">
+              <td>{{ r.client }}</td><td>{{ r.state }}</td><td>{{ r.sync_state || '-' }}</td>
+            </tr></tbody>
+          </table>
+        </div>
+        <div class="card" v-if="statusData.patroni">
+          <h2>Patroni</h2>
+          <table class="grid">
+            <thead><tr><th>IP</th><th>状态</th><th>角色</th></tr></thead>
+            <tbody><tr v-for="p in statusData.patroni" :key="p.ip">
+              <td>{{ p.ip }}</td><td><span :class="['pill', p.state==='running'?'running':'stopped']">{{ p.state }}</span></td>
+              <td>{{ p.role || '-' }}</td>
+            </tr></tbody>
+          </table>
+        </div>
+        <div class="card" v-if="statusData.etcd">
+          <h2>etcd 健康</h2><pre class="pre">{{ statusData.etcd }}</pre>
+        </div>
+      </template>
+      <!-- 通用组件视图（节点 + kv 小节 + 文本块） -->
+      <template v-else-if="statusData">
+        <div class="card">
+          <h2>{{ compName(statusData.component) }} 节点（{{ modeName(statusData.mode) }}）</h2>
+          <table class="grid">
+            <thead><tr><th>IP</th><th>状态</th><th>详情</th><th>运行时长</th></tr></thead>
+            <tbody><tr v-for="n in statusData.nodes" :key="n.ip">
+              <td>{{ n.ip }}</td>
+              <td><span :class="['pill', n.state]">{{ n.state }}</span></td>
+              <td>{{ n.detail || '-' }}</td><td>{{ n.uptime || '-' }}</td>
+            </tr></tbody>
+          </table>
+        </div>
+        <div class="card" v-for="(s,i) in statusData.sections || []" :key="i">
+          <h2>{{ s.title }}</h2>
+          <table class="kv"><tr v-for="(row,j) in s.kv" :key="j"><td>{{ row[0] }}</td><td>{{ row[1] }}</td></tr></table>
+        </div>
+        <div class="card" v-for="(p,i) in statusData.pre || []" :key="'p'+i">
+          <h2>{{ p.title }}</h2><pre class="pre">{{ p.text }}</pre>
+        </div>
+      </template>
+      </div>
+    </section>
+
+    <!-- ============ 卸载清理 ============ -->
+    <section v-if="page==='teardown'">
+      <h1>卸载清理</h1>
+      <div class="card">
+        <h2>方式一：按历史任务卸载 <button class="mini" @click="loadDeployTasks(1)">刷新</button></h2>
+        <table class="grid">
+          <thead><tr><th>任务</th><th>组件</th><th>模式</th><th>状态</th><th>开始时间</th><th>结束时间</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr v-for="t in deployTasks" :key="t.id">
+              <td class="title-cell">{{ t.title }}</td>
+              <td><span class="comp-badge sm">{{ compName(t.component || 'pg') }}</span></td>
+              <td>{{ modeName(t.mode, t.component) }}</td>
+              <td><span :class="['status-badge', t.status]">{{ statusText(t.status) }}</span></td>
+              <td>{{ t.created_at }}</td><td>{{ t.finished_at || '-' }}</td>
+              <td class="ops">
+                <button class="mini" @click="openTask(t.id)">日志</button>
+                <button class="mini danger" @click="quickTeardown(t.id)">卸载</button>
+              </td>
+            </tr>
+            <tr v-if="!deployTasks.length"><td colspan="7" class="empty">暂无部署任务</td></tr>
+          </tbody>
+        </table>
+        <pager :page="depPage" :page-size="PAGE_SIZE" :total="depTotal" @change="loadDeployTasks($event)"/>
+        <p class="hint">卸载将停止并删除该任务全部机器上的组件服务、数据目录与运行用户；不改动 SELinux / 防火墙等系统级配置。</p>
+      </div>
+      <div class="card">
+        <h2>方式二：手动填写机器</h2>
+        <div class="toolbar">
+          <label>卸载组件
+            <select v-model="tdComponent">
+              <option v-for="c in meta.components" :key="c.key" :value="c.key">{{ c.name }}</option>
+            </select>
+          </label>
+        </div>
+        <table class="host-table">
+          <thead><tr><th>IP</th><th>SSH 端口</th><th>用户名</th><th>密码</th><th></th></tr></thead>
+          <tbody><tr v-for="(h,i) in tdHosts" :key="i">
+            <td><input v-model.trim="h.ip" :class="{invalid: h._miss && h._miss.ip}" @input="h._miss && (h._miss.ip=false)"></td>
+            <td><input v-model.number="h.ssh_port" class="w60"></td>
+            <td><input v-model.trim="h.ssh_user" class="w90" :class="{invalid: h._miss && h._miss.ssh_user}" @input="h._miss && (h._miss.ssh_user=false)"></td>
+            <td><pwd-input v-model="h.ssh_pass" :class="{invalid: h._miss && h._miss.ssh_pass}" @update:model-value="h._miss && (h._miss.ssh_pass=false)"></pwd-input></td>
+            <td><button v-if="tdHosts.length>1" class="mini danger" @click="tdHosts.splice(i,1)">移除</button></td>
+          </tr></tbody>
+        </table>
+        <button class="mini" @click="tdHosts.push(newHost())">+ 添加机器</button>
+        <div class="btn-row"><button class="danger" @click="teardownManual">开始卸载</button></div>
+        <p class="hint">卸载将停止并删除所选组件的服务、数据目录与运行用户；不改动 SELinux / 防火墙等系统级配置。</p>
+      </div>
+    </section>
+
+    <!-- ============ 历史任务 ============ -->
+    <section v-if="page==='history'">
+      <h1>历史任务 <button class="mini" @click="loadHistory">刷新</button></h1>
+      <div class="card">
+        <table class="grid">
+          <thead><tr><th>任务</th><th>组件</th><th>类型</th><th>状态</th><th>开始时间</th><th>结束时间</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr v-for="t in history" :key="t.id">
+              <td class="title-cell">{{ t.title }}<div v-if="t.error" class="err-text small">{{ t.error }}</div></td>
+              <td><span class="comp-badge sm">{{ compName(t.component || 'pg') }}</span></td>
+              <td>{{ kindText(t.kind) }}</td>
+              <td><span :class="['status-badge', t.status]">{{ statusText(t.status) }}</span></td>
+              <td>{{ t.created_at }}</td><td>{{ t.finished_at || '-' }}</td>
+              <td class="ops">
+                <button class="mini" @click="openTask(t.id)">日志</button>
+                <template v-if="t.kind==='deploy'">
+                  <button class="mini" @click="redeploy(t.id)">重部署</button>
+                  <button class="mini" :disabled="statusLoading" @click="quickStatus(t.id, t.title)">
+                    {{ statusLoading && statusTaskId===t.id ? '查询中…' : '状态' }}
+                  </button>
+                  <button class="mini danger" @click="quickTeardown(t.id)">卸载</button>
+                </template>
+              </td>
+            </tr>
+            <tr v-if="!history.length"><td colspan="7" class="empty">暂无历史任务</td></tr>
+          </tbody>
+        </table>
+        <pager :page="histPage" :page-size="PAGE_SIZE" :total="histTotal" @change="loadHistory($event)"/>
+      </div>
+    </section>
+
+    <!-- ============ 离线包制作 ============ -->
+    <section v-if="page==='bundle'">
+      <h1>离线包制作</h1>
+      <div class="card">
+        <div class="toolbar">
+          <label>制作组件
+            <select v-model="bundleComponent">
+              <option v-for="c in bundleSpecs" :key="c.key" :value="c.key">{{ c.name }}</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint">控制端下载组件发行包与依赖；RPM 依赖闭包由「辅助机」收集
+          （辅助机需与目标机同 OS 大版本，可联网或有光盘 yum 源）。</p>
+        <div class="form-grid">
+          <label v-for="f in bundleFields" :key="f.key" :class="{wide: f.wide || f.type==='file'}">{{ f.label }}
+            <span v-if="f.type==='file'" class="file-row">
+              <input v-model.trim="bundleForm[f.key]" :placeholder="f.placeholder||'留空则在线下载'">
+              <button class="mini" @click="openPicker(bundleForm, f.key)">选择文件</button>
+            </span>
+            <input v-else v-model.trim="bundleForm[f.key]" :placeholder="f.placeholder||''">
+          </label>
+        </div>
+        <h2>RPM 辅助机</h2>
+        <div class="form-grid">
+          <label>IP<input v-model.trim="bundleHelper.ip"></label>
+          <label>SSH 端口<input v-model.number="bundleHelper.ssh_port"></label>
+          <label>用户名<input v-model.trim="bundleHelper.ssh_user"></label>
+          <label>密码<pwd-input v-model="bundleHelper.ssh_pass"></pwd-input></label>
+        </div>
+        <div class="btn-row">
+          <button class="primary big" :disabled="submitting" @click="submitBundle">
+            {{ submitting ? '提交中…' : '开始制作' }}
+          </button>
+        </div>
+        <p v-if="bundleError" class="err-text">{{ bundleError }}</p>
+      </div>
+      <div class="card" v-if="bundles.length">
+        <h2>已制作的离线包</h2>
+        <table class="grid">
+          <thead><tr><th>文件名</th><th>大小</th><th>路径</th></tr></thead>
+          <tbody><tr v-for="b in bundles" :key="b.path">
+            <td>{{ b.name }}</td><td>{{ b.size_mb }} MB</td><td class="mono">{{ b.path }}</td>
+          </tr></tbody>
+        </table>
+        <pager :page="bundlePage" :page-size="PAGE_SIZE" :total="bundleTotal" @change="loadBundles($event)"/>
+      </div>
+    </section>
+
+    <!-- ============ 文件选择弹窗 ============ -->
+    <div v-if="picker.show" class="modal-mask" @click.self="picker.show=false">
+      <div class="modal">
+        <div class="modal-head">
+          <b>选择文件（控制端本地）</b>
+          <button class="mini" @click="picker.show=false">关闭</button>
+        </div>
+        <div class="fs-path">
+          <button class="mini" :disabled="picker.parent===null || picker.loading" @click="loadFs(picker.parent)">上级</button>
+          <span class="mono">{{ picker.path ? picker.path + '\u200E' : '此电脑' }}</span>
+        </div>
+        <div class="fs-list">
+          <div v-if="picker.loading" class="empty">加载中…</div>
+          <template v-else>
+            <div v-for="e in picker.entries" :key="e.path" :class="['fs-item',{dir:e.dir}]"
+                 @click="e.dir ? loadFs(e.path) : pickFile(e.path)">
+              <span class="fs-name">{{ e.dir ? e.name + '/' : e.name }}</span>
+              <span v-if="!e.dir" class="fs-size">{{ e.size_mb }} MB</span>
+            </div>
+            <div v-if="!picker.entries.length" class="empty">空目录</div>
+          </template>
+        </div>
+        <pager :page="picker.page" :page-size="50" :total="picker.total" @change="loadFs(picker.path, $event)"/>
+        <p v-if="picker.error" class="err-text">{{ picker.error }}</p>
+        <p class="hint">点击目录进入，点击文件选中并填入路径。</p>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/static/app.js?v=3.5.1"></script>
+</body>
+</html>

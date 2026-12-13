@@ -2,3 +2,14 @@
 .vscode/
 *.log
 *.txt
+!requirements.txt
+__pycache__/
+data/
+.pgtest/
+.tmp_vue/
+qa-screenshots/
+verify-screenshots/
+pg_deploy_logs/
+build/
+dist/
+_meta_check.json
