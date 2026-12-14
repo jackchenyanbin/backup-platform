@@ -1,0 +1,62 @@
+# 构建上下文排除：只保留运行时必需文件，镜像不带设计文档/截图/日志/数据/测试
+# 版本控制 / IDE / 缓存
+.git
+.gitignore
+.idea
+.tmp_vue
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.coverage
+.venv/
+
+# 运行数据与敏感信息（绝不入镜像：任务库/备份/日志/离线包/密钥）
+data/
+*.log
+**/rt_logs/
+**/rt_files/
+
+# 文档 / 截图 / 测试 / 构建产物
+docs/
+qa-screenshots/
+verify-screenshots/
+build/
+dist/
+.pgtest/
+_meta_check.json
+main.spec
+desktop.py
+
+# aidbm 内部非运行时文件（运行时清单对齐上游 Dockerfile：
+# app/run/init_db/config/auth/start.sh + core/api/static/templates/drivers/tools/skills/dm-driver/.docker-bake）
+aidbm/docs/
+aidbm/tests/
+aidbm/scratch/
+aidbm/scripts/
+aidbm/.github/
+aidbm/.gitignore
+aidbm/.dockerignore
+aidbm/*.md
+aidbm/*.spec
+aidbm/probe_*
+aidbm/repro_*
+aidbm/pytest.ini
+aidbm/requirements-dev.txt
+aidbm/login.json
+aidbm/mixed_task.json
+aidbm/matrix_report.json
+aidbm/cookies.txt
+aidbm/config.json
+aidbm/config.yaml
+aidbm/instance/
+aidbm/backups/
+aidbm/logs/
+aidbm/packages/
+aidbm/generated-images/
+aidbm/node_modules/
+aidbm/.tools/
+aidbm/JdbcTest.java
+*.dmp
+*.tar
+*.tar.gz

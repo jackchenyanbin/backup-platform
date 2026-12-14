@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-"""任务历史持久化：SQLite + Fernet 加密参数（含 SSH/PG 密码）。
+"""任务历史持久化：sqlite（默认）/ PostgreSQL / MySQL + Fernet 加密参数（含 SSH/PG 密码）。
 
+后端配置与 AIDBM 元库对齐：PG_DEPLOY_DB_* 优先，缺省回落 META_DB_*
+（BACKEND/HOST/PORT/USER/PASSWORD/NAME），两平台可接同一数据库实例——
+部署侧默认用独立库名 pgdeploy，与 AIDBM 元库同实例不同库，表互不干扰。
 密钥保存在 data/secret.key（首次启动生成）；历史列表对外只展示脱敏参数，
 一键重部署在服务端解密后执行，密码不回传前端。
 """
@@ -17,7 +20,15 @@ DB_PATH = os.path.join(DATA_DIR, "pgdeploy.db")
 KEY_PATH = os.path.join(DATA_DIR, "secret.key")
 _LOCK = threading.Lock()
 
-SECRET_FIELDS = ("ssh_pass", "pg_pass", "replicator_pass")
+
+def _cfg(key, default=""):
+    return (os.environ.get("PG_DEPLOY_DB_" + key)
+            or os.environ.get("META_DB_" + key) or default).strip()
+
+
+BACKEND = _cfg("BACKEND", "sqlite").lower()
+if BACKEND not in ("sqlite", "postgresql", "mysql"):
+    raise ValueError(f"不支持的部署任务库后端: {BACKEND}（sqlite/postgresql/mysql）")
 
 
 def _fernet():
@@ -29,27 +40,170 @@ def _fernet():
         return Fernet(f.read().strip())
 
 
+def _server_cfg():
+    return {"host": _cfg("HOST", "127.0.0.1"),
+            "port": int(_cfg("PORT", "5432" if BACKEND == "postgresql" else "3306")),
+            "user": _cfg("USER"), "password": _cfg("PASSWORD"),
+            "name": _cfg("NAME", "pgdeploy")}
+
+
+def _ensure_database(cfg):
+    """目标库不存在时自动创建（对齐 AIDBM allow_missing 语义，部署侧默认允许）。"""
+    if BACKEND == "postgresql":
+        import psycopg2
+        try:
+            conn = psycopg2.connect(dbname=cfg["name"], host=cfg["host"],
+                                    port=cfg["port"], user=cfg["user"],
+                                    password=cfg["password"], connect_timeout=10)
+            conn.close()
+            return
+        except psycopg2.OperationalError as e:
+            if "does not exist" not in str(e) and "3D000" not in str(e):
+                raise
+        maint = psycopg2.connect(dbname="postgres", host=cfg["host"],
+                                 port=cfg["port"], user=cfg["user"],
+                                 password=cfg["password"], connect_timeout=10)
+        try:
+            maint.autocommit = True
+            maint.cursor().execute('CREATE DATABASE "%s"' % cfg["name"].replace('"', ""))
+        finally:
+            maint.close()
+    else:
+        import pymysql
+        conn = pymysql.connect(host=cfg["host"], port=cfg["port"], user=cfg["user"],
+                               password=cfg["password"], connect_timeout=10)
+        try:
+            with conn.cursor() as cur:
+                cur.execute("CREATE DATABASE IF NOT EXISTS `%s` "
+                            "DEFAULT CHARACTER SET utf8mb4" % cfg["name"].replace("`", ""))
+            conn.commit()
+        finally:
+            conn.close()
+
+
+class _StoreConn:
+    """后端无关连接包装：? 占位符统一、dict 行、with 退出 commit+close。"""
+
+    def __init__(self, raw):
+        self._raw = raw
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, *a):
+        try:
+            if exc_type:
+                self._raw.rollback()
+            else:
+                self._raw.commit()
+        finally:
+            self._raw.close()
+
+    def execute(self, sql, args=()):
+        if BACKEND != "sqlite":
+            sql = sql.replace("?", "%s")
+        cur = self._raw.cursor()
+        cur.execute(sql, args)
+        return cur
+
+    def rows(self, sql, args=()):
+        return [dict(r) for r in self.execute(sql, args).fetchall()]
+
+    def one(self, sql, args=()):
+        rows = self.rows(sql, args)
+        return rows[0] if rows else None
+
+    def scalar(self, sql, args=()):
+        r = self.execute(sql, args).fetchone()
+        if r is None:
+            return None
+        return list(r.values())[0] if isinstance(r, dict) else r[0]
+
+
 def _conn():
-    os.makedirs(DATA_DIR, exist_ok=True)
-    c = sqlite3.connect(DB_PATH)
-    c.row_factory = sqlite3.Row
-    return c
+    if BACKEND == "sqlite":
+        os.makedirs(DATA_DIR, exist_ok=True)
+        c = sqlite3.connect(DB_PATH)
+        c.row_factory = sqlite3.Row
+        return _StoreConn(c)
+    cfg = _server_cfg()
+    if BACKEND == "postgresql":
+        import psycopg2
+        from psycopg2.extras import RealDictCursor
+        return _StoreConn(psycopg2.connect(
+            dbname=cfg["name"], host=cfg["host"], port=cfg["port"],
+            user=cfg["user"], password=cfg["password"],
+            cursor_factory=RealDictCursor, connect_timeout=10))
+    import pymysql
+    return _StoreConn(pymysql.connect(
+        database=cfg["name"], host=cfg["host"], port=cfg["port"],
+        user=cfg["user"], password=cfg["password"],
+        cursorclass=pymysql.cursors.DictCursor, connect_timeout=10,
+        autocommit=False))
+
+
+def _has_component_col(c):
+    if BACKEND == "sqlite":
+        return "component" in [r[1] for r in c.execute("PRAGMA table_info(tasks)")]
+    if BACKEND == "postgresql":
+        return bool(c.scalar("SELECT 1 FROM information_schema.columns "
+                             "WHERE table_name='tasks' AND column_name='component'"))
+    return bool(c.scalar("SELECT 1 FROM information_schema.columns "
+                         "WHERE table_schema=DATABASE() AND table_name='tasks' "
+                         "AND column_name='component'"))
 
 
 def init_db():
+    if BACKEND != "sqlite":
+        _ensure_database(_server_cfg())
     with _LOCK, _conn() as c:
-        c.execute("""CREATE TABLE IF NOT EXISTS tasks(
-            id TEXT PRIMARY KEY, kind TEXT, mode TEXT, title TEXT,
-            status TEXT, params_enc TEXT, error TEXT, bundle_path TEXT,
-            created_at TEXT, finished_at TEXT)""")
-        # 多组件扩展：旧库平滑补 component 列（历史任务默认 pg）
-        cols = [r[1] for r in c.execute("PRAGMA table_info(tasks)")]
-        if "component" not in cols:
-            c.execute("ALTER TABLE tasks ADD COLUMN component TEXT DEFAULT 'pg'")
+        if BACKEND == "sqlite":
+            c.execute("""CREATE TABLE IF NOT EXISTS tasks(
+                id TEXT PRIMARY KEY, kind TEXT, mode TEXT, title TEXT,
+                status TEXT, params_enc TEXT, error TEXT, bundle_path TEXT,
+                created_at TEXT, finished_at TEXT)""")
+        elif BACKEND == "postgresql":
+            # seq bigserial：替代 sqlite rowid 作同秒任务的稳定次序
+            c.execute("""CREATE TABLE IF NOT EXISTS tasks(
+                id TEXT PRIMARY KEY, kind TEXT, mode TEXT, title TEXT,
+                status TEXT, params_enc TEXT, error TEXT, bundle_path TEXT,
+                created_at TEXT, finished_at TEXT, seq BIGSERIAL)""")
+        else:
+            c.execute("""CREATE TABLE IF NOT EXISTS tasks(
+                id VARCHAR(64) PRIMARY KEY, kind TEXT, mode TEXT, title TEXT,
+                status TEXT, params_enc TEXT, error TEXT, bundle_path TEXT,
+                created_at TEXT, finished_at TEXT,
+                seq BIGINT AUTO_INCREMENT UNIQUE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+        # 多组件扩展：旧库平滑补 component 列（历史任务默认 pg）；
+        # MySQL 的 TEXT 列不允许字面量 DEFAULT，改用 VARCHAR
+        if not _has_component_col(c):
+            col = "VARCHAR(32)" if BACKEND == "mysql" else "TEXT"
+            c.execute(f"ALTER TABLE tasks ADD COLUMN component {col} DEFAULT 'pg'")
         # 服务重启时把中断的 running 任务标记为失败
         c.execute("UPDATE tasks SET status='failed', error='服务重启，任务中断', "
                   "finished_at=? WHERE status='running'",
                   (datetime.now().strftime("%Y-%m-%d %H:%M:%S"),))
+        # 离线包台账 + 平台设置（默认离线包目录等），三后端同构；
+        # seq 沿用 tasks 范式作同秒稳定排序，MySQL 短列用 VARCHAR
+        if BACKEND == "sqlite":
+            c.execute("""CREATE TABLE IF NOT EXISTS bundles(
+                id TEXT PRIMARY KEY, task_id TEXT, component TEXT, version TEXT,
+                name TEXT, path TEXT, size_bytes INTEGER, created_by TEXT,
+                created_at TEXT)""")
+            c.execute("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)")
+        elif BACKEND == "postgresql":
+            c.execute("""CREATE TABLE IF NOT EXISTS bundles(
+                id TEXT PRIMARY KEY, task_id TEXT, component TEXT, version TEXT,
+                name TEXT, path TEXT, size_bytes BIGINT, created_by TEXT,
+                created_at TEXT, seq BIGSERIAL)""")
+            c.execute("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)")
+        else:
+            c.execute("""CREATE TABLE IF NOT EXISTS bundles(
+                id VARCHAR(64) PRIMARY KEY, task_id VARCHAR(32), component VARCHAR(32),
+                version VARCHAR(64), name TEXT, path TEXT, size_bytes BIGINT,
+                created_by VARCHAR(64), created_at VARCHAR(32),
+                seq BIGINT AUTO_INCREMENT UNIQUE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+            c.execute("CREATE TABLE IF NOT EXISTS settings(k VARCHAR(64) PRIMARY KEY, v TEXT)")
 
 
 def _mask(params):
@@ -88,14 +242,15 @@ def list_tasks(page=1, page_size=20, kind=None):
     where, args = "", []
     if kind:
         where, args = "WHERE kind=?", [kind]
+    tie = "rowid" if BACKEND == "sqlite" else "seq"
     with _conn() as c:
-        total = c.execute(f"SELECT COUNT(*) FROM tasks {where}", args).fetchone()[0]
-        rows = c.execute(
-            f"SELECT * FROM tasks {where} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
-            args + [page_size, (page - 1) * page_size]).fetchall()
+        total = c.scalar(f"SELECT COUNT(*) FROM tasks {where}", args)
+        rows = c.rows(
+            f"SELECT * FROM tasks {where} ORDER BY created_at DESC, {tie} DESC LIMIT ? OFFSET ?",
+            args + [page_size, (page - 1) * page_size])
     out = []
-    for r in rows:
-        d = dict(r)
+    for d in rows:
+        d.pop("seq", None)
         try:
             d["params"] = _mask(json.loads(_fernet().decrypt(d.pop("params_enc").encode())))
         except Exception:
@@ -106,10 +261,10 @@ def list_tasks(page=1, page_size=20, kind=None):
 
 def get_task(task_id):
     with _conn() as c:
-        r = c.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
-    if not r:
+        d = c.one("SELECT * FROM tasks WHERE id=?", (task_id,))
+    if not d:
         return None
-    d = dict(r)
+    d.pop("seq", None)
     try:
         d["params"] = _mask(json.loads(_fernet().decrypt(d.pop("params_enc").encode())))
     except Exception:
@@ -120,7 +275,57 @@ def get_task(task_id):
 def get_params(task_id):
     """服务端内部使用：解密完整参数（重部署/状态查询）。"""
     with _conn() as c:
-        r = c.execute("SELECT params_enc FROM tasks WHERE id=?", (task_id,)).fetchone()
+        r = c.one("SELECT params_enc FROM tasks WHERE id=?", (task_id,))
     if not r:
         return None
     return json.loads(_fernet().decrypt(r["params_enc"].encode()))
+
+
+# ============================================================
+# 离线包台账 + 平台设置
+# ============================================================
+def add_bundle(bid, task_id, component, version, name, path, size_bytes,
+               created_by, created_at=""):
+    """登记离线包台账（按 id 幂等；同路径旧记录被新制包覆盖，一文件一行）。"""
+    with _LOCK, _conn() as c:
+        if c.one("SELECT id FROM bundles WHERE id=?", (bid,)):
+            return
+        c.execute("DELETE FROM bundles WHERE path=?", (path,))
+        c.execute("INSERT INTO bundles(id,task_id,component,version,name,path,"
+                  "size_bytes,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                  (bid, task_id, component, version, name, path, int(size_bytes),
+                   created_by, created_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+
+
+def list_bundles(page=1, page_size=20, component=None):
+    """分页查询离线包台账：返回 (当页列表, 总数)。"""
+    where, args = "", []
+    if component:
+        where, args = "WHERE component=?", [component]
+    tie = "rowid" if BACKEND == "sqlite" else "seq"
+    with _conn() as c:
+        total = c.scalar(f"SELECT COUNT(*) FROM bundles {where}", args)
+        rows = c.rows(
+            f"SELECT * FROM bundles {where} ORDER BY created_at DESC, {tie} DESC LIMIT ? OFFSET ?",
+            args + [page_size, (page - 1) * page_size])
+    for d in rows:
+        d.pop("seq", None)
+    return rows, total
+
+
+def bundle_paths():
+    """已登记的离线包绝对路径集合（历史回填去重用）。"""
+    with _conn() as c:
+        return {r["path"] for r in c.rows("SELECT path FROM bundles")}
+
+
+def get_setting(key, default=""):
+    with _conn() as c:
+        r = c.one("SELECT v FROM settings WHERE k=?", (key,))
+    return r["v"] if r and r["v"] else default
+
+
+def set_setting(key, value):
+    with _LOCK, _conn() as c:
+        c.execute("DELETE FROM settings WHERE k=?", (key,))
+        c.execute("INSERT INTO settings(k,v) VALUES(?,?)", (key, value))

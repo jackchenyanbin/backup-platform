@@ -659,7 +659,8 @@ class ElasticsearchEngine(BackupEngine):
         """scroll 游标导出文档到 NDJSON，返回条数。"""
         batch = cfg["batch"]
         scroll = cfg["scroll"]
-        body = {"size": batch, "sort": ["_doc"], "track_total_hits": False,
+        # scroll 上下文不允许禁用 track_total_hits（ES 7.x+ 报 400），故不传该参数
+        body = {"size": batch, "sort": ["_doc"],
                 "query": {"match_all": {}}}
         path = "/%s/_search?scroll=%s" % (_safe_index_name(index),
                                           urllib.parse.quote(scroll))

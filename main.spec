@@ -51,6 +51,25 @@ server_hiddenimports = [
     'uvicorn.lifespan.on', 'websockets', 'multipart',
 ]
 
+# AIDBM（aidbm/ subtree）及其依赖的隐藏导入；core/api 包内大量动态导入需全量收集
+# collect_submodules 会导入 aidbm.config（模块级建目录），先把数据目录重定向到 data/aidbm/*，
+# 与 server/aidbm_bridge.prepare_env 同语义，避免构建期写入 aidbm/ 源码目录
+import os as _os
+_spec_root = _os.path.dirname(_os.path.abspath(SPEC))
+for _k, _v in (("INSTANCE_DIR", "instance"), ("BACKUP_ROOT", "backups"), ("LOG_DIR", "logs")):
+    _os.environ.setdefault(_k, _os.path.join(_spec_root, "data", "aidbm", _v))
+from PyInstaller.utils.hooks import collect_submodules
+aidbm_hiddenimports = [
+    'flask', 'apscheduler', 'apscheduler.schedulers.background',
+    'apscheduler.triggers.cron', 'apscheduler.triggers.interval',
+    'a2wsgi', 'oracledb', 'zstandard', 'watchdog', 'minio',
+    'docx', 'reportlab', 'server.aidbm_bridge',
+    'config', 'auth', 'app', 'init_db',
+] + collect_submodules('core') + collect_submodules('api')
+
+# deploykit 组件插件（含 neo4j/chroma/qdrant 等新组件）全量收集，防冻结包遗漏
+server_hiddenimports += collect_submodules('deploykit')
+
 # ---------- CLI ----------
 a_cli = Analysis(['main.py'],
                  pathex=['.'],
@@ -83,11 +102,15 @@ exe_cli = EXE(pyz_cli,
 
 # ---------- 桌面 GUI ----------
 a_gui = Analysis(['desktop.py'],
-                 pathex=['.'],
+                 pathex=['.', 'aidbm'],
                  binaries=[],
-                 datas=[('server/static', 'server/static')],
+                 datas=[('server/static', 'server/static'),
+                        # 冻结包内 Flask root_path = 解包根，模板/静态需落在根目录
+                        ('aidbm/templates', 'templates'),
+                        ('aidbm/static', 'static'),
+                        ('aidbm/drivers', 'drivers')],
                  hiddenimports=paramiko_hiddenimports + engine_hiddenimports
-                 + server_hiddenimports + ['webview'],
+                 + server_hiddenimports + aidbm_hiddenimports + ['webview'],
                  hookspath=[],
                  runtime_hooks=[],
                  excludes=[],

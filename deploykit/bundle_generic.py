@@ -31,8 +31,12 @@ def remote_dir(component):
     return f"/soft/{component}_offline"
 
 
-def collect_rpms(helper, pkgs, work_dir, ctx):
-    """SSH 辅助机收集 RPM 闭包（逻辑同 pgdeploy.bundle.collect_rpms，依赖列表参数化）。"""
+def collect_rpms(helper, pkgs, work_dir, ctx, repo_setup=None, repo_cleanup=None):
+    """SSH 辅助机收集 RPM 闭包（逻辑同 pgdeploy.bundle.collect_rpms，依赖列表参数化）。
+
+    repo_setup 可选命令列表：在 download 前执行（如注入第三方 yum repo）。
+    repo_cleanup 可选命令列表：finally 中执行（清理 repo_setup 注入的 repo 文件，避免辅助机残留）。
+    """
     ssh = common.SSHClient(helper["ip"], helper.get("ssh_user", "root"),
                            helper.get("ssh_pass", ""),
                            port=int(helper.get("ssh_port") or 22))
@@ -47,6 +51,10 @@ def collect_rpms(helper, pkgs, work_dir, ctx):
             f"rm -rf {remote} && mkdir -p {remote}/rpms",
             "dnf install -y dnf-plugins-core >/dev/null 2>&1 || yum install -y yum-utils >/dev/null 2>&1 || true",
         ]
+        for c in repo_setup or []:
+            code, out, err = ssh.exec_cmd(c, print_output=False, timeout=300)
+            if code != 0:
+                raise RuntimeError(f"辅助机 repo 准备失败: {c[:80]} → {(err or out)[-300:]}")
         if el == "7":
             cmds.append(f"yumdownloader --resolve --destdir={remote}/rpms {pkgs} 2>&1 | tail -5")
         else:
@@ -63,6 +71,8 @@ def collect_rpms(helper, pkgs, work_dir, ctx):
         ssh.exec_cmd(f"rm -rf {remote}", print_output=False)
         return local, el
     finally:
+        for c in repo_cleanup or []:
+            ssh.exec_cmd(c, print_output=False, timeout=120)
         ssh.close()
 
 
@@ -71,7 +81,9 @@ def make_bundle(bspec, params, ctx):
     helper = params.get("helper") or {}
     if not helper.get("ip") or not helper.get("ssh_pass"):
         return False, "未填写 RPM 辅助机（需与目标机同 OS 大版本且可安装软件）"
-    out_dir = os.path.join(os.environ.get("PG_DEPLOY_DATA_DIR", "data"), "bundles")
+    # 输出目录：服务层注入的默认离线包路径优先（与 pgdeploy.bundle 同语义）
+    out_dir = params.get("output_dir") or os.path.join(
+        os.environ.get("PG_DEPLOY_DATA_DIR", "data"), "bundles")
     os.makedirs(out_dir, exist_ok=True)
     work = os.path.join(out_dir, f".work_{datetime.now().strftime('%Y%m%d%H%M%S')}")
     os.makedirs(work, exist_ok=True)
@@ -94,8 +106,18 @@ def make_bundle(bspec, params, ctx):
             files[d["key"]] = os.path.basename(path)
 
         ctx.stage("rpms", "辅助机收集 RPM 依赖闭包", 0)
-        rpms_path, el = collect_rpms(helper, bspec["rpms"], work, ctx)
+        rs = bspec.get("repo_setup")
+        rc = bspec.get("repo_cleanup")
+        pkgs = bspec["rpms"](params) if callable(bspec["rpms"]) else bspec["rpms"]
+        rpms_path, el = collect_rpms(helper, pkgs, work, ctx,
+                                     repo_setup=rs(params) if callable(rs) else rs,
+                                     repo_cleanup=rc(params) if callable(rc) else rc)
         components.append(rpms_path)
+        if bspec.get("extras"):
+            ctx.stage("extras", "辅助机收集附加产物", 0)
+            for key, path in bspec["extras"](helper, params, work, ctx):
+                components.append(path)
+                files[key] = os.path.basename(path)
 
         ctx.stage("pack", "生成 manifest 并打包", 0)
         manifest = {
@@ -122,6 +144,9 @@ def run_bundle(bspec, params, ctx):
     """任务线程入口（结构对齐 pgdeploy.engine.run_bundle，自行发射 done）。"""
     weights = {d["key"]: 15 for d in bspec["downloads"]}
     weights["rpms"] = 50
+    if bspec.get("extras"):
+        weights["rpms"] = 30
+        weights["extras"] = 40
     weights["pack"] = 10
     ctx.set_stage_weights(weights)
     context.set_current(ctx)

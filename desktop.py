@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""桌面壳：后台线程跑 FastAPI，pywebview 窗口内嵌同一 Web 页面。
+"""桌面壳：后台线程跑合并平台（AIDBM + 组件部署），pywebview 窗口内嵌同一 Web 页面。
 
-数据目录（任务库/日志/离线包）固定在程序所在目录的 data/ 下，
+数据目录（任务库/日志/离线包/AIDBM 元数据与备份）固定在程序所在目录的 data/ 下，
 打包成 exe 后亦可持久保存。
 """
 import os
@@ -26,7 +26,7 @@ os.environ.setdefault("PG_DEPLOY_DATA_DIR", _data_dir())
 import uvicorn
 import webview
 
-from server.app import app
+from server.app import build_app
 
 
 def _pick_port():
@@ -39,6 +39,7 @@ def _pick_port():
 
 def main():
     port = _pick_port()
+    app = build_app()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
     server = uvicorn.Server(config)
     threading.Thread(target=server.run, daemon=True).start()
@@ -46,9 +47,16 @@ def main():
         if server.started:
             break
         time.sleep(0.1)
-    webview.create_window("通用组件部署平台", f"http://127.0.0.1:{port}",
+    webview.create_window("组件部署 × 备份灾备平台", f"http://127.0.0.1:{port}",
                           width=1320, height=880, min_size=(1024, 700))
-    webview.start()
+    try:
+        webview.start()
+    except Exception:
+        # GUI 无控制台：窗口层异常落盘便于排查（冻结包尤其需要）
+        import traceback
+        with open(os.path.join(_data_dir(), "webview_error.log"), "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S\n") + traceback.format_exc() + "\n")
+        raise
     server.should_exit = True
 
 

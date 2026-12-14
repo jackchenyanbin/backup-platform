@@ -4,7 +4,8 @@ const { createApp, ref, reactive, computed, watch, nextTick, onMounted } = Vue;
 async function api(path, method = "GET", body = null) {
   const opt = { method, headers: { "Content-Type": "application/json" } };
   if (body) opt.body = JSON.stringify(body);
-  const r = await fetch(path, opt);
+  const r = await fetch("/deploy" + path, opt);
+  if (r.status === 401) { location.href = "/login?next=/deploy/"; throw new Error("未登录"); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.detail || `请求失败 (${r.status})`);
   return data;
@@ -302,9 +303,10 @@ const app = createApp({
     function connectWS(id) {
       closeWS();
       const proto = location.protocol === "https:" ? "wss" : "ws";
-      ws = new WebSocket(`${proto}://${location.host}/ws/tasks/${id}?after=${lastSeq}`);
+      ws = new WebSocket(`${proto}://${location.host}/deploy/ws/tasks/${id}?after=${lastSeq}`);
       ws.onmessage = (m) => { try { applyEvent(JSON.parse(m.data)); } catch (e) { /* ignore */ } };
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
+        if (ev.code === 4401) { location.href = "/login?next=/deploy/"; return; }
         if (task.id === id && task.status === "running") {
           wsRetry = setTimeout(async () => {
             // 断线期间的事件用 REST 分批补齐后再重连
@@ -378,14 +380,14 @@ const app = createApp({
       });
     });
 
-    // ---------------- 历史 / 状态 / 卸载（列表均分页） ----------------
-    const PAGE_SIZE = 20;
+    // ---------------- 历史 / 状态 / 卸载（列表均分页，每页条数可调） ----------------
+    const histSize = ref(20), depSize = ref(20), bundleSize = ref(20);
     const history = ref([]);
     const histPage = ref(1);
     const histTotal = ref(0);
     async function loadHistory(p = histPage.value) {
       try {
-        const r = await api(`/api/tasks?page=${p}&page_size=${PAGE_SIZE}`);
+        const r = await api(`/api/tasks?page=${p}&page_size=${histSize.value}`);
         history.value = r.tasks; histPage.value = r.page; histTotal.value = r.total;
         runningId.value = r.running;
       } catch (e) { /* ignore */ }
@@ -399,7 +401,7 @@ const app = createApp({
     const depTotal = ref(0);
     async function loadDeployTasks(p = depPage.value) {
       try {
-        const r = await api(`/api/tasks?kind=deploy&page=${p}&page_size=${PAGE_SIZE}`);
+        const r = await api(`/api/tasks?kind=deploy&page=${p}&page_size=${depSize.value}`);
         deployTasks.value = r.tasks; depPage.value = r.page; depTotal.value = r.total;
       } catch (e) { /* ignore */ }
     }
@@ -471,7 +473,7 @@ const app = createApp({
     watch(bundleComponent, () => { resetBundleForm(); bundleError.value = ""; });
     async function loadBundles(p = bundlePage.value) {
       try {
-        const r = await api(`/api/bundles?page=${p}&page_size=${PAGE_SIZE}`);
+        const r = await api(`/api/bundles?page=${p}&page_size=${bundleSize.value}`);
         bundles.value = r.bundles; bundlePage.value = r.page; bundleTotal.value = r.total;
       } catch (e) { /* ignore */ }
     }
@@ -489,15 +491,41 @@ const app = createApp({
       submitting.value = false;
     }
 
+    // 默认保存路径：新包落点可配置；台账存绝对路径，切换后历史记录仍可查
+    const bundleDir = reactive({ path: "", default: "", is_default: true,
+                                 edit: "", saving: false, error: "", msg: "" });
+    async function loadBundleDir() {
+      try {
+        const r = await api("/api/bundle-dir");
+        Object.assign(bundleDir, { path: r.path, default: r.default,
+                                   is_default: r.is_default, edit: r.path });
+      } catch (e) { /* ignore */ }
+    }
+    async function saveBundleDir(reset) {
+      bundleDir.saving = true; bundleDir.error = ""; bundleDir.msg = "";
+      try {
+        const r = await api("/api/bundle-dir", "POST", { path: reset ? "" : bundleDir.edit });
+        Object.assign(bundleDir, { path: r.path, default: r.default,
+                                   is_default: r.is_default, edit: r.path });
+        bundleDir.msg = reset ? "已恢复默认路径"
+          : "默认保存路径已更新，新制作的离线包将保存到该目录";
+        loadBundles(1);
+      } catch (e) { bundleDir.error = e.message; }
+      bundleDir.saving = false;
+    }
+    // 向导快捷选择：只列当前组件且文件存在的包，防跨组件误选
+    const pickBundles = computed(() => bundles.value.filter(
+      b => (!b.component || b.component === wizard.component) && b.exists !== false));
+
     // ---------------- 文件选择器（控制端本地目录浏览） ----------------
     const picker = reactive({
       show: false, path: "", parent: null, entries: [], loading: false, error: "",
-      obj: null, key: "", page: 1, total: 0,
+      obj: null, key: "", page: 1, total: 0, size: 50,
     });
     async function loadFs(path, p = 1) {
       picker.loading = true; picker.error = "";
       try {
-        const r = await api(`/api/fs?path=${encodeURIComponent(path || "")}&page=${p}&page_size=50`);
+        const r = await api(`/api/fs?path=${encodeURIComponent(path || "")}&page=${p}&page_size=${picker.size}`);
         picker.path = r.path; picker.parent = r.parent; picker.entries = r.entries;
         picker.page = r.page; picker.total = r.total;
       } catch (e) { picker.error = e.message; }
@@ -519,11 +547,12 @@ const app = createApp({
       if (p === "history") loadHistory(1);
       if (["status", "teardown"].includes(p)) { loadHistory(1); loadDeployTasks(1); }
       if (["bundle", "wizard"].includes(p)) loadBundles(1);
+      if (p === "bundle") loadBundleDir();
     });
     onMounted(async () => {
       try { Object.assign(meta, await api("/api/meta")); } catch (e) { /* ignore */ }
       resetParams(); resetBundleForm();
-      loadHistory(); loadBundles();
+      loadHistory(); loadBundles(); loadBundleDir();
       setInterval(refreshRunning, 5000);
     });
 
@@ -535,27 +564,30 @@ const app = createApp({
       dbTesting, dbTestResult, testDbConn,
       conf, loadConfPreview, isConfEdited, confEditedCount, restoreConf, refreshConf,
       task, autoScroll, logBox, logInfo, loadEarlier, statusText, hostStatusText, kindText, openTask, cancelTask,
-      history, histPage, histTotal, loadHistory, PAGE_SIZE,
+      history, histPage, histTotal, loadHistory, histSize, depSize, bundleSize,
       deployTasks, depPage, depTotal, loadDeployTasks,
       statusTaskId, statusTitle, statusData, statusLoading, isPgStatus, loadStatus, quickStatus,
       tdComponent, tdHosts, teardownManual, quickTeardown, redeploy,
       bundles, bundlePage, bundleTotal, bundleComponent, bundleForm, bundleHelper, bundleSpecs, bundleFields,
-      bundleError, submitBundle, loadBundles,
+      bundleError, submitBundle, loadBundles, bundleDir, loadBundleDir, saveBundleDir, pickBundles,
       picker, loadFs, openPicker, pickFile,
     };
   },
 });
 
-// 通用分页条：有数据即显示总数，单页时翻页按钮禁用
+// 通用分页条：有数据即显示总数，单页时翻页按钮禁用；每页条数可调（10/20/30/40/50/100）
 app.component("pager", {
   props: { page: { type: Number, default: 1 }, pageSize: { type: Number, default: 20 }, total: { type: Number, default: 0 } },
-  emits: ["change"],
+  emits: ["change", "size-change"],
   computed: { pages() { return Math.max(1, Math.ceil(this.total / this.pageSize)); } },
   template: `
     <div v-if="total > 0" class="pager">
       <button class="mini" :disabled="page <= 1" @click="$emit('change', page - 1)">上一页</button>
       <span>第 {{ page }} / {{ pages }} 页 · 共 {{ total }} 条</span>
       <button class="mini" :disabled="page >= pages" @click="$emit('change', page + 1)">下一页</button>
+      <select :value="pageSize" @change="$emit('size-change', Number($event.target.value))">
+        <option v-for="n in [10, 20, 30, 40, 50, 100]" :key="n" :value="n">{{ n }} 条/页</option>
+      </select>
     </div>`,
 });
 

@@ -5,9 +5,11 @@
 桌面壳 desktop.py 在后台线程复用同一 app。
 """
 import asyncio
+import hashlib
 import json
 import os
 import sys
+import tarfile
 import threading
 import uuid
 from collections import deque
@@ -17,7 +19,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -25,6 +27,7 @@ from pgdeploy import engine, status, __version__
 from pgdeploy import config as cfg
 from pgdeploy.context import DeployContext
 from server import store
+from server import aidbm_bridge as bridge
 from deploykit import registry, register_all
 
 register_all()
@@ -34,14 +37,14 @@ LOG_DIR = os.path.join(DATA_ROOT, "logs")
 BUNDLE_DIR = os.path.join(DATA_ROOT, "bundles")
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
-app = FastAPI(title="pgdeploy", version=__version__)
+deploy_app = FastAPI(title="pgdeploy", version=__version__)
 
 
-@app.middleware("http")
+@deploy_app.middleware("http")
 async def _no_cache(request, call_next):
     # 页面与静态资源强制协商缓存（etag/last-modified 仍生效），避免改版后浏览器沿用旧 bundle
     resp = await call_next(request)
-    if request.url.path == "/" or request.url.path.startswith("/static"):
+    if request.url.path in ("/", "/deploy/") or "/static" in request.url.path:
         resp.headers["Cache-Control"] = "no-cache"
     return resp
 
@@ -63,14 +66,14 @@ class TaskManager:
                 return self.current
         return None
 
-    def start(self, kind, mode, title, params, runner, component="pg"):
+    def start(self, kind, mode, title, params, runner, component="pg", created_by=""):
         if self.running():
             raise HTTPException(409, "已有任务在执行，请等待完成或先取消")
         task_id = uuid.uuid4().hex[:12]
         ctx = DeployContext(task_id, mode, emit=self._emit, log_dir=LOG_DIR)
         store.create_task(task_id, kind, mode, title, params, component)
         rec = {"ctx": ctx, "kind": kind, "mode": mode, "title": title,
-               "component": component, "done": {}}
+               "component": component, "done": {}, "created_by": created_by}
         self.tasks[task_id] = rec
         self.current = task_id
 
@@ -84,6 +87,13 @@ class TaskManager:
                 st = "success" if ok else ("cancelled" if ctx.cancelled else "failed")
                 store.finish_task(task_id, st, rec["done"].get("error", ""),
                                   rec["done"].get("bundle", ""))
+                if ok and kind == "bundle":
+                    # 制包成功登记台账；登记失败仅告警不影响任务结果
+                    try:
+                        _register_bundle(task_id, component, rec["done"].get("bundle", ""),
+                                         rec.get("created_by") or "local")
+                    except Exception as e:
+                        print(f"离线包台账登记失败（不影响制包结果）: {e}")
                 if self.current == task_id:
                     self.current = None
 
@@ -162,20 +172,20 @@ def read_events(task_id, after=0, limit=500, before=0):
 # ============================================================
 # REST API
 # ============================================================
-@app.on_event("startup")
+@deploy_app.on_event("startup")
 async def _startup():
     mgr.loop = asyncio.get_running_loop()
     store.init_db()
 
 
-@app.get("/api/meta")
+@deploy_app.get("/api/meta")
 def api_meta():
     return {"version": __version__, "modes": cfg.MODES,
             "mode_defaults": cfg.MODE_DEFAULTS, "stage_weights": engine.STAGE_WEIGHTS,
             "components": registry.serialize()}
 
 
-@app.post("/api/test-connection")
+@deploy_app.post("/api/test-connection")
 def api_test_connection(body: dict):
     ok, msg = status.test_connection(body.get("ip", ""), body.get("ssh_user", "root"),
                                      body.get("ssh_pass", ""), int(body.get("ssh_port") or 22))
@@ -189,7 +199,7 @@ def _get_spec(component):
     return spec
 
 
-@app.post("/api/test-db")
+@deploy_app.post("/api/test-db")
 def api_test_db(body: dict):
     """外接数据库连接测试（组件声明 test_db 时可用，如 Nacos 的 MySQL/PG）。"""
     spec = _get_spec(body.get("component", "nacos"))
@@ -234,7 +244,7 @@ def _title(component, mode, params):
     return f"{spec['name']} {label}{off} {', '.join(ips)}"
 
 
-@app.post("/api/deploy")
+@deploy_app.post("/api/deploy")
 def api_deploy(body: dict):
     component = body.get("component", "pg")
     mode = body.get("mode", "single")
@@ -246,12 +256,16 @@ def api_deploy(body: dict):
     return {"task_id": task_id}
 
 
-@app.post("/api/bundle")
-def api_bundle(body: dict):
+@deploy_app.post("/api/bundle")
+def api_bundle(body: dict, request: Request):
     component = body.get("component", "pg")
     params = body.get("params") or {}
     spec = _get_spec(component)
     helper = params.get("helper") or {}
+    # 未显式指定输出目录时落默认离线包路径（可在页面配置，持久化在 settings 表）
+    params["output_dir"] = params.get("output_dir") or _bundle_dir()
+    u = getattr(request.state, "user", None) or bridge.session_user(request.cookies.get("session"))
+    created_by = (u or {}).get("username") or "local"
     if component == "pg":
         title = f"离线包制作 PG{params.get('pg_version', '16.16')} (辅助机 {helper.get('ip', '?')})"
         runner = lambda ctx: engine.run_bundle(params, ctx)
@@ -261,7 +275,8 @@ def api_bundle(body: dict):
             raise HTTPException(400, f"{spec['name']} 暂不支持离线包制作")
         title = f"离线包制作 {spec['name']} (辅助机 {helper.get('ip', '?')})"
         runner = lambda ctx: run(params, ctx)
-    task_id = mgr.start("bundle", "bundle", title, params, runner, component=component)
+    task_id = mgr.start("bundle", "bundle", title, params, runner, component=component,
+                        created_by=created_by)
     return {"task_id": task_id}
 
 
@@ -284,7 +299,7 @@ def _teardown_config(hosts, component):
     return config
 
 
-@app.post("/api/teardown")
+@deploy_app.post("/api/teardown")
 def api_teardown(body: dict):
     rec = params = None
     if body.get("task_id"):
@@ -316,13 +331,13 @@ def api_teardown(body: dict):
     return {"task_id": task_id}
 
 
-@app.post("/api/tasks/{task_id}/cancel")
+@deploy_app.post("/api/tasks/{task_id}/cancel")
 def api_cancel(task_id: str):
     mgr.cancel(task_id)
     return {"ok": True}
 
 
-@app.post("/api/tasks/{task_id}/redeploy")
+@deploy_app.post("/api/tasks/{task_id}/redeploy")
 def api_redeploy(task_id: str):
     rec = store.get_task(task_id)
     if not rec or rec["kind"] != "deploy":
@@ -336,7 +351,7 @@ def api_redeploy(task_id: str):
     return {"task_id": new_id}
 
 
-@app.get("/api/tasks")
+@deploy_app.get("/api/tasks")
 def api_tasks(page: int = 1, page_size: int = 20, kind: str = ""):
     page, page_size = _pager(page, page_size)
     tasks, total = store.list_tasks(page, page_size, kind or None)
@@ -344,7 +359,7 @@ def api_tasks(page: int = 1, page_size: int = 20, kind: str = ""):
             "running": mgr.running()}
 
 
-@app.get("/api/tasks/{task_id}")
+@deploy_app.get("/api/tasks/{task_id}")
 def api_task(task_id: str):
     rec = store.get_task(task_id)
     if not rec:
@@ -352,12 +367,12 @@ def api_task(task_id: str):
     return rec
 
 
-@app.get("/api/tasks/{task_id}/events")
+@deploy_app.get("/api/tasks/{task_id}/events")
 def api_events(task_id: str, after: int = 0, limit: int = 500, before: int = 0):
     return read_events(task_id, after, limit, before)
 
 
-@app.post("/api/status")
+@deploy_app.post("/api/status")
 def api_status(body: dict):
     if body.get("task_id"):
         params = store.get_params(body["task_id"])
@@ -375,7 +390,7 @@ def api_status(body: dict):
     return spec["status"](config)
 
 
-@app.post("/api/config-preview")
+@deploy_app.post("/api/config-preview")
 def api_config_preview(body: dict):
     """预览部署时实际生效的配置文件（与引擎同一渲染源）。"""
     component = body.get("component", "pg")
@@ -395,7 +410,8 @@ def api_config_preview(body: dict):
             params["replicator_pass"] = "-"
     else:
         for f in spec.get("form", []):
-            if f.get("type") == "password" and not params.get(f["key"]):
+            # 仅必填密码补占位；可选密码（如 chroma_token）留空即真实语义（无鉴权）
+            if f.get("type") == "password" and f.get("required") and not params.get(f["key"]):
                 params[f["key"]] = "-"
     try:
         config = spec["build_config"](mode, params)
@@ -404,22 +420,87 @@ def api_config_preview(body: dict):
     return {"files": spec["preview"](config, mode)}
 
 
-@app.get("/api/bundles")
-def api_bundles(page: int = 1, page_size: int = 20):
+# ============================================================
+# 离线包台账：默认保存路径配置 / 制包登记 / 历史回填 / 列表查询
+# ============================================================
+def _bundle_dir():
+    """当前默认离线包目录：settings.bundle_dir 优先，缺省出厂 data/bundles。"""
+    return store.get_setting("bundle_dir") or BUNDLE_DIR
+
+
+def _read_manifest(path):
+    """读包内 manifest.json（损坏/缺失返回空 dict，不阻断调用方）。"""
+    try:
+        with tarfile.open(path, "r:gz") as tf:
+            return json.load(tf.extractfile("manifest.json"))
+    except Exception:
+        return {}
+
+
+def _register_bundle(task_id, component, path, created_by):
+    """制包成功后登记台账：所属应用/版本取自包内 manifest，大小取磁盘实际值。"""
+    if not path or not os.path.exists(path):
+        return
+    mf = _read_manifest(path)
+    comp = mf.get("component") or component
+    ver = mf.get(f"{comp}_version") or mf.get("pg_version") or ""
+    store.add_bundle(task_id, task_id, comp, ver, os.path.basename(path),
+                     os.path.abspath(path), os.path.getsize(path), created_by)
+
+
+@deploy_app.get("/api/bundle-dir")
+def api_bundle_dir_get():
+    cur = _bundle_dir()
+    return {"path": cur, "default": BUNDLE_DIR, "is_default": cur == BUNDLE_DIR}
+
+
+@deploy_app.post("/api/bundle-dir")
+def api_bundle_dir_set(body: dict):
+    path = (body.get("path") or "").strip()
+    if path:
+        if not os.path.isabs(path):
+            raise HTTPException(400, "默认离线包路径必须是绝对路径")
+        try:
+            os.makedirs(path, exist_ok=True)
+        except OSError as e:
+            raise HTTPException(400, f"目录不可用: {e}")
+    # 空串 = 恢复出厂默认；切换只影响新包落点，台账存绝对路径旧记录仍可查
+    store.set_setting("bundle_dir", path)
+    return api_bundle_dir_get()
+
+
+def _backfill_bundles():
+    """惰性回填：出厂默认目录 + 当前默认目录中未登记的历史包补入台账。"""
+    known = store.bundle_paths()
+    for d in {BUNDLE_DIR, _bundle_dir()}:
+        if not os.path.isdir(d):
+            continue
+        for f in sorted(os.listdir(d)):
+            p = os.path.join(d, f)
+            if not f.endswith(".tar.gz") or not os.path.isfile(p) \
+                    or os.path.abspath(p) in known:
+                continue
+            mf = _read_manifest(p)
+            comp = mf.get("component") or ("pg" if f.startswith("pg-offline") else "")
+            ver = mf.get(f"{comp}_version") or mf.get("pg_version") or ""
+            bid = "hist-" + hashlib.sha1(os.path.abspath(p).encode("utf-8")).hexdigest()[:12]
+            store.add_bundle(bid, "", comp, ver, f, os.path.abspath(p),
+                             os.path.getsize(p), "(历史导入)", mf.get("created_at", ""))
+
+
+@deploy_app.get("/api/bundles")
+def api_bundles(page: int = 1, page_size: int = 20, component: str = ""):
     page, page_size = _pager(page, page_size)
-    out = []
-    if os.path.isdir(BUNDLE_DIR):
-        for f in sorted(os.listdir(BUNDLE_DIR)):
-            if f.endswith(".tar.gz"):
-                p = os.path.join(BUNDLE_DIR, f)
-                out.append({"name": f, "path": p, "size_mb": os.path.getsize(p) >> 20})
-    total = len(out)
-    start = (page - 1) * page_size
-    return {"bundles": out[start:start + page_size], "total": total,
-            "page": page, "page_size": page_size}
+    _backfill_bundles()
+    rows, total = store.list_bundles(page, page_size, component or None)
+    for r in rows:
+        r["size_mb"] = round((r.get("size_bytes") or 0) / 1048576, 1)
+        r["exists"] = os.path.exists(r["path"])
+    return {"bundles": rows, "total": total, "page": page, "page_size": page_size,
+            "bundle_dir": _bundle_dir()}
 
 
-@app.get("/api/fs")
+@deploy_app.get("/api/fs")
 def api_fs(path: str = "", page: int = 1, page_size: int = 50):
     """控制端本地目录浏览（选择安装包用）；path 为空时返回盘符/根列表。分页返回。"""
     page, page_size = _pager(page, page_size, max_size=200)
@@ -462,9 +543,13 @@ def api_fs(path: str = "", page: int = 1, page_size: int = 50):
 # ============================================================
 # WebSocket：断线重连按 seq 补发
 # ============================================================
-@app.websocket("/ws/tasks/{task_id}")
+@deploy_app.websocket("/ws/tasks/{task_id}")
 async def ws_task(ws: WebSocket, task_id: str, after: int = 0):
     await ws.accept()
+    # 统一登录：WS 不经 HTTP 中间件，端点内自验（accept 后 close 才能送达 4401 码）
+    if bridge.ws_user(ws) is None:
+        await ws.close(code=4401)
+        return
     q: asyncio.Queue = asyncio.Queue()
     mgr.subs.setdefault(task_id, set()).add(q)
     last = after
@@ -491,21 +576,51 @@ async def ws_task(ws: WebSocket, task_id: str, after: int = 0):
 # ============================================================
 # 静态页面
 # ============================================================
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+deploy_app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
-@app.get("/")
+@deploy_app.get("/")
 def index():
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
 
-@app.get("/favicon.ico")
+@deploy_app.get("/favicon.ico")
 def favicon():
     return FileResponse(os.path.join(STATIC_DIR, "favicon.ico"))
 
 
+def build_app():
+    """合并入口：/deploy 部署子应用 + 根路径 AIDBM（WSGI 桥接）。
+
+    注意：Starlette 挂载子应用的 lifespan 不传播——deploy_app 的 startup
+    （mgr.loop/store.init_db）必须在主应用再注册一次，否则 WS 广播失效。
+    """
+    bridge.prepare_env(DATA_ROOT)
+    flask_app = bridge.init_aidbm()
+    bridge.start_background()
+    from a2wsgi import WSGIMiddleware
+    main = FastAPI(title="pgdeploy+aidbm", version=__version__)
+    main.add_middleware(bridge.make_login_next_middleware())
+    main.add_middleware(bridge.make_nav_middleware())
+    main.add_middleware(bridge.make_auth_middleware())
+    main.mount("/deploy", deploy_app)
+    main.mount("/", WSGIMiddleware(flask_app))
+
+    @main.on_event("startup")
+    async def _startup_main():
+        mgr.loop = asyncio.get_running_loop()
+        store.init_db()
+
+    @main.on_event("shutdown")
+    async def _shutdown_main():
+        bridge.shutdown_background()
+
+    return main
+
+
 if __name__ == "__main__":
+    application = build_app()
     host = os.environ.get("PG_DEPLOY_HOST", "127.0.0.1")
-    port = int(os.environ.get("PG_DEPLOY_PORT", "8765"))
-    print(f"pgdeploy Web 界面: http://{host}:{port}")
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+    port = int(os.environ.get("WEB_PORT") or os.environ.get("PG_DEPLOY_PORT", "8765"))
+    print(f"备份灾备平台: http://{host}:{port}/   组件部署平台: http://{host}:{port}/deploy/")
+    uvicorn.run(application, host=host, port=port, log_level="warning")

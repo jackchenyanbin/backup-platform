@@ -79,12 +79,14 @@ def download(ssh, url, dest, timeout=1800):
                           f"test -s {dest}"], timeout=timeout)
 
 
-def firewall_open(ssh, ports):
-    """firewalld 运行时开放端口（未运行则跳过）。"""
+def firewall_open(ssh, ports, udp=()):
+    """firewalld 运行时开放端口（未运行则跳过）；udp 可选（如 flannel vxlan 8472）。"""
     code, _, _ = ssh.exec_cmd("systemctl is-active firewalld", print_output=False)
     if code != 0:
         return True, ""
     adds = " ".join(f"--add-port={p}/tcp" for p in ports)
+    if udp:
+        adds += " " + " ".join(f"--add-port={p}/udp" for p in udp)
     return run_cmds(ssh, [f"firewall-cmd --permanent {adds}", "firewall-cmd --reload"])
 
 
@@ -330,6 +332,8 @@ def _teardown_cmd(comp, td):
     units = list(td.get("units", []))
     clean = f"{comp}-log-clean"
     lines = ["set -u"]
+    if td.get("pre_cmd"):
+        lines.append(td["pre_cmd"])
     for u in units:
         lines.append(f"systemctl stop {u}.service >/dev/null 2>&1 || true")
         lines.append(f"systemctl disable {u}.service >/dev/null 2>&1 || true")

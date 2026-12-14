@@ -150,6 +150,9 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 
 /* ---------- 表格 / 状态 ---------- */
 .grid { width: 100%; border-collapse: collapse; }
+/* 表格横向滚动：宽度不足时整体滑动，避免列被挤压错位 */
+.table-wrap { overflow-x: auto; }
+.table-wrap > table { width: 100%; min-width: max-content; }
 .grid th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 500; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .grid td { padding: 9px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
 .title-cell { max-width: 320px; }
@@ -195,5 +198,6 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .conf-actions .mini { margin-left: auto; }
 /* ---------- 分页条 / 更早日志 ---------- */
 .pager { display: flex; align-items: center; gap: 12px; justify-content: center; padding: 10px 0 2px; color: var(--muted); font-size: 12.5px; }
+.pager select { width: auto; padding: 3px 6px; font-size: 12px; border-radius: 6px; }
 .log-earlier { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-bottom: 1px dashed #26324a; margin-bottom: 4px; }
 .log-earlier .hint { color: #9fb0c8; margin: 0; }

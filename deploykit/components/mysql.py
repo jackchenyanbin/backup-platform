@@ -9,6 +9,7 @@
 import os
 import re
 import shlex
+import uuid
 from datetime import datetime
 
 from pgdeploy import context
@@ -21,6 +22,10 @@ DEFAULT_VERSION = "8.0.28"
 DEPS = "libaio numactl-libs tar xz"
 TOOL_CHECK = "ldconfig -p | grep -q libaio.so.1 && xz --version >/dev/null 2>&1"
 REPL_USER = "repl"
+# 备份联动兼容：AIDBM 远端探测走 PATH/常见目录，将客户端符号链接到 /usr/local/bin（卸载按文件清理）。
+# 必须用符号链接而非硬链：客户端 RUNPATH=$ORIGIN/../lib/private（openssl1.1 包内自解析），
+# 硬链的 $ORIGIN 会变为 /usr/local/bin 导致 libcrypto.so.1.1 加载失败，符号链接按真实路径解析
+CLIENT_LINKS = ("/usr/local/bin/mysqldump", "/usr/local/bin/mysql")
 
 FORM = [
     {"key": "version", "label": "MySQL 版本", "type": "text", "default": DEFAULT_VERSION,
@@ -64,6 +69,12 @@ MODES = {
         "hint": "第 1 台为主库，其余为从库（2~8 台）", "add_label": "+ 添加从库",
         "stage_weights": {"hosts": 100},
     },
+    "mgr": {
+        "label": "MGR 集群", "desc": "3 节点 Group Replication 单主，同步认证，自动故障转移",
+        "hosts": {"min": 3, "max": 3}, "role": "node",
+        "hint": "填写恰好 3 台，第 1 台为 bootstrap 主节点", "add_label": "+ 添加节点",
+        "stage_weights": {"hosts": 100},
+    },
 }
 
 
@@ -95,6 +106,8 @@ def build_config(mode, params):
         "src_dir": f"/tmp/mysql-{ver}-linux-glibc2.17-x86_64-minimal",
         "pkg_path": f"/tmp/{pkg_name(ver)}",
     })
+    if mode == "mgr":
+        config["mgr_group_name"] = str(uuid.uuid4())
     return config
 
 
@@ -120,11 +133,11 @@ def validate_package(config):
 
 # ---------------- 配置渲染 ----------------
 
-def render_my_cnf(config, server_id=1, slave=False):
-    """渲染完整 my.cnf（部署与预览同一来源）；slave 追加只读与中继日志段。"""
+def render_my_cnf(config, server_id=1, slave=False, mgr_ip=None):
+    """渲染完整 my.cnf（部署与预览同一来源）；slave 追加只读与中继日志段；mgr_ip 追加 MGR 段。"""
     bp, port = config["prefix"], config["port"]
     lines = [
-        "# 由 deploykit 生成 · MySQL " + ("主从" if config.get("_MODE") == "master_slave" else "单机"),
+        "# 由 deploykit 生成 · MySQL " + ("MGR" if mgr_ip else "主从" if config.get("_MODE") == "master_slave" else "单机"),
         "# 日志保留 30 天 / 总量上限 5GB，mysql-log-clean.timer 每日 03:10 清理",
         "[mysqld]",
         f"basedir={bp}",
@@ -156,6 +169,24 @@ def render_my_cnf(config, server_id=1, slave=False):
             "read_only=ON",
             "super_read_only=ON",
         ]
+    if mgr_ip:
+        ips = config.get("node_ips") or config.get("hosts") or []
+        gport = port + 1
+        lines += [
+            "",
+            "# MGR 组复制（单主；secondary 只读由插件自管）",
+            "plugin-load-add=group_replication.so",
+            "log_replica_updates=ON",
+            "binlog_checksum=NONE",
+            "relay-log=relay-bin",
+            f"report_host={mgr_ip}",
+            f"loose-group_replication_group_name={config['mgr_group_name']}",
+            "loose-group_replication_start_on_boot=OFF",
+            f"loose-group_replication_local_address={mgr_ip}:{gport}",
+            f"loose-group_replication_group_seeds={','.join(f'{i}:{gport}' for i in ips)}",
+            f"loose-group_replication_ip_allowlist={','.join(ips)}",
+            "loose-group_replication_single_primary_mode=ON",
+        ]
     lines += ["", "[client]", f"socket={config['socket']}", f"port={port}"]
     return "\n".join(lines) + "\n"
 
@@ -171,12 +202,21 @@ def _conf_validator(content):
 
 
 CONF_RULES = {
-    "mysql_conf": {"eof": "MYSQLEOF", "validator": _conf_validator},
+    "mysql_conf": {"eof": "MYSQLEOF", "validator": _conf_validator,
+                   "modes": ["single", "master_slave"]},
     "mysql_slave_conf": {"eof": "MYSQLEOF", "readonly": True, "modes": ["master_slave"]},
+    "mysql_mgr_conf": {"eof": "MYSQLEOF", "readonly": True, "modes": ["mgr"]},
 }
 
 
 def preview(config, mode):
+    if mode == "mgr":
+        ips = config.get("node_ips") or config.get("hosts") or []
+        return [{"key": "mysql_mgr_conf", "name": "my.cnf（MGR node1·只读）",
+                 "content": render_my_cnf(config, server_id=1,
+                                          mgr_ip=ips[0] if ips else config.get("master_ip")),
+                 "readonly": True,
+                 "note": "MGR 配置逐台自动生成（server-id/local_address 逐台派生），如需修改请回到上方参数表单"}]
     content = config["CONF_OVERRIDES"].get("mysql_conf") or render_my_cnf(config)
     files = [{"key": "mysql_conf",
               "name": "my.cnf（主库）" if mode == "master_slave" else "my.cnf",
@@ -214,7 +254,7 @@ def _fail(msg):
 
 
 def _cli(config, sql, user="root", skip_names=True):
-    """本机 mysql 客户端命令（MYSQL_PWD 传密码，避免命令行明文）。
+    r"""本机 mysql 客户端命令（MYSQL_PWD 传密码，避免命令行明文）。
 
     skip_names=True 加 -N（标量 SELECT 只取值）；\G 状态查询须 skip_names=False
     保留字段名，否则 Replica_IO_Running 等键被 stripped 无法匹配。
@@ -280,7 +320,7 @@ def deploy_one(config, role="master", host=None, server_id=1):
         return _fail(f"{ip} SSH 连接失败")
     try:
         ctx.stage("deps", "安装运行依赖", 0)
-        ok, msg = common.firewall_open(ssh, [port])
+        ok, msg = common.firewall_open(ssh, [port, port + 1] if role == "mgr" else [port])
         if not ok:
             return _fail(f"防火墙开放端口失败: {msg}")
         ok, msg = common.ensure_user(ssh, RUN_USER)
@@ -303,6 +343,8 @@ def deploy_one(config, role="master", host=None, server_id=1):
         ctx.stage("conf", "写入配置", 0)
         if role == "slave":
             content = render_my_cnf(config, server_id=server_id, slave=True)
+        elif role == "mgr":
+            content = render_my_cnf(config, server_id=server_id, mgr_ip=ip)
         else:
             content = config["CONF_OVERRIDES"].get("mysql_conf") or render_my_cnf(config, server_id=server_id)
         ok, msg = common.write_remote_file(ssh, config["conf_path"], content, eof="MYSQLEOF")
@@ -330,6 +372,17 @@ def deploy_one(config, role="master", host=None, server_id=1):
         ctx.stage("verify", "验证服务与账号", 0)
         if not common.wait_port(ssh, port, tries=60):
             return _fail(f"端口 {port} 未监听")
+        # 客户端符号链接到 /usr/local/bin（备份平台远端工具探测兼容；$ORIGIN RUNPATH 需符号链接）
+        ok, msg = common.run_cmds(ssh, [
+            f"ln -sf {bp}/bin/mysqldump /usr/local/bin/mysqldump",
+            f"ln -sf {bp}/bin/mysql /usr/local/bin/mysql"])
+        if not ok:
+            return _fail(f"客户端工具链接失败: {msg}")
+        if role == "mgr":
+            # MGR 账号由 deploy_mgr 在首节点集中初始化（bootstrap 前）；其余节点保持空密码初始态，
+            # 避免各自账号初始化产生本地 GTID 事务导致加入组时被拒（ERROR 3092），加入后经分布式恢复同步账号
+            print(f"✅ MySQL MGR 节点安装成功: {ip}:{port}（server-id={server_id}，待组编排）")
+            return True
         # 从库 conf 含 super_read_only，账号初始化前临时关闭，完成后恢复
         if role == "slave":
             ssh.exec_cmd(_cli_empty(config, "SET GLOBAL super_read_only=OFF; SET GLOBAL read_only=OFF;"),
@@ -442,8 +495,130 @@ def deploy_master_slave(config):
     return ok_all
 
 
+def _wait_mgr_online(ssh, config, expect, tries=30, interval=2):
+    """等待 replication_group_members 中 ONLINE 成员数达 expect。
+
+    加入节点账号同步前 root 空密码、同步后有密码，故查询空密码失败自动回退密码客户端。
+    """
+    sql = ("SELECT COUNT(*) FROM performance_schema.replication_group_members "
+           "WHERE MEMBER_STATE='ONLINE';")
+    for _ in range(tries):
+        context.check_cancel()
+        _, out, _ = ssh.exec_cmd(_cli_empty(config, sql), print_output=False)
+        if not out.strip().isdigit():
+            _, out, _ = ssh.exec_cmd(_cli(config, sql), print_output=False)
+        if out.strip() == str(expect):
+            return True
+        ssh.exec_cmd(f"sleep {interval}", print_output=False)
+    return False
+
+
+def deploy_mgr(config):
+    """MGR 入口：3 台安装 → 恢复通道凭据 → 首节点 bootstrap → 其余加入 → 验证。"""
+    ctx = context.get_current()
+    ips = config.get("node_ips") or config.get("hosts") or []
+    n = len(ips)
+    results = config.setdefault("_HOST_RESULTS", {})
+    for i, ip in enumerate(ips, 1):
+        context.check_cancel()
+        ctx.emit("stage", key="hosts", label=f"({i}/{n}) {ip} MGR 节点安装",
+                 percent=round((i - 1) / n * 60))
+        ctx.host_status(ip, "running")
+        ok = deploy_one(config, role="mgr", host=ip, server_id=i)
+        results[ip] = "ok" if ok else "failed"
+        ctx.host_status(ip, results[ip])
+        if not ok:
+            for rest in ips[i:]:
+                results[rest] = "failed"
+                ctx.host_status(rest, "failed", "前置节点失败，跳过")
+            return False
+    pwd = config["root_pass"].replace("'", "''")
+    # 首节点账号初始化（bootstrap 前）：root 密码 + 远程 root + repl；其余节点加入后经组同步
+    ssh = common.ssh_for(config, ips[0])
+    if ssh is None:
+        return _fail(f"{ips[0]} SSH 连接失败")
+    try:
+        sql = (f"ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY '{pwd}'; "
+               f"CREATE USER IF NOT EXISTS 'root'@'%' IDENTIFIED WITH mysql_native_password BY '{pwd}'; "
+               f"GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION; "
+               f"CREATE USER IF NOT EXISTS '{REPL_USER}'@'%' IDENTIFIED WITH mysql_native_password BY '{pwd}'; "
+               f"GRANT REPLICATION SLAVE ON *.* TO '{REPL_USER}'@'%'; FLUSH PRIVILEGES;")
+        code, out, err = ssh.exec_cmd(_cli_empty(config, sql), print_output=False, timeout=120)
+        if code != 0:
+            return _fail(f"首节点账号初始化失败: {(err or out)[-300:]}")
+    finally:
+        ssh.close()
+    for ip in ips:
+        context.check_cancel()
+        ssh = common.ssh_for(config, ip)
+        if ssh is None:
+            return _fail(f"{ip} SSH 连接失败")
+        try:
+            # recovery 通道不允许 GET_SOURCE_PUBLIC_KEY（ERROR 3139）；repl 为 mysql_native_password 亦无需
+            sql = (f"CHANGE REPLICATION SOURCE TO SOURCE_USER='{REPL_USER}', "
+                   f"SOURCE_PASSWORD='{pwd}' "
+                   f"FOR CHANNEL 'group_replication_recovery';")
+            cli = _cli if ip == ips[0] else _cli_empty
+            code, out, err = ssh.exec_cmd(cli(config, sql), print_output=False, timeout=120)
+            if code != 0:
+                return _fail(f"{ip} 恢复通道凭据失败: {(err or out)[-300:]}")
+        finally:
+            ssh.close()
+    ctx.emit("stage", key="hosts", label="bootstrap 主节点", percent=65)
+    ssh = common.ssh_for(config, ips[0])
+    try:
+        sql = ("SET GLOBAL group_replication_bootstrap_group=ON; "
+               "START GROUP_REPLICATION; "
+               "SET GLOBAL group_replication_bootstrap_group=OFF;")
+        code, out, err = ssh.exec_cmd(_cli(config, sql), print_output=False, timeout=180)
+        if code != 0:
+            return _fail(f"bootstrap 失败: {(err or out)[-300:]}")
+        if not _wait_mgr_online(ssh, config, 1):
+            return _fail("bootstrap 后主节点未 ONLINE")
+    finally:
+        ssh.close()
+    for i, ip in enumerate(ips[1:], 2):
+        context.check_cancel()
+        ctx.emit("stage", key="hosts", label=f"({i}/{n}) {ip} 加入组", percent=60 + i * 10)
+        ssh = common.ssh_for(config, ip)
+        try:
+            code, out, err = ssh.exec_cmd(_cli_empty(config, "START GROUP_REPLICATION;"),
+                                          print_output=False, timeout=180)
+            if code != 0:
+                return _fail(f"{ip} 加入组失败: {(err or out)[-300:]}")
+            if not _wait_mgr_online(ssh, config, i):
+                return _fail(f"{ip} 加入后未达 {i} 节点 ONLINE")
+        finally:
+            ssh.close()
+    # 跨节点写读：主节点写、末节点读
+    ssh = common.ssh_for(config, ips[0])
+    try:
+        # MGR 要求每表有主键（ERROR 3098），验证表带 PK
+        sql = ("CREATE DATABASE IF NOT EXISTS dktest; USE dktest; "
+               "CREATE TABLE IF NOT EXISTS t(v INT PRIMARY KEY); INSERT INTO t VALUES(1);")
+        code, out, err = ssh.exec_cmd(_cli(config, sql), print_output=False, timeout=120)
+        if code != 0:
+            return _fail(f"MGR 主节点写入失败: {(err or out)[-300:]}")
+    finally:
+        ssh.close()
+    ssh = common.ssh_for(config, ips[-1])
+    try:
+        for _ in range(15):
+            _, out, _ = ssh.exec_cmd(_cli(config, "SELECT v FROM dktest.t;"), print_output=False)
+            if "1" in out:
+                break
+            ssh.exec_cmd("sleep 2", print_output=False)
+        else:
+            return _fail("MGR 跨节点同步读失败")
+    finally:
+        ssh.close()
+    print(f"✅ MySQL MGR 集群部署成功: {n} 节点 ONLINE（单主，跨节点写读通过）")
+    return True
+
+
 MODES["single"]["deploy"] = deploy_single
 MODES["master_slave"]["deploy"] = deploy_master_slave
+MODES["mgr"]["deploy"] = deploy_mgr
 
 
 def query_status(config):
@@ -465,13 +640,21 @@ def query_status(config):
                 "systemctl show mysql -p ActiveEnterTimestamp --value", print_output=False)
             _, repl, _ = ssh.exec_cmd(_cli(config, "SHOW REPLICA STATUS\\G", skip_names=False), print_output=False)
             _, ms, _ = ssh.exec_cmd(_cli(config, "SHOW MASTER STATUS\\G", skip_names=False), print_output=False)
+            _, mgr, _ = (ssh.exec_cmd(_cli(config,
+                "SELECT MEMBER_HOST,MEMBER_STATE,MEMBER_ROLE "
+                "FROM performance_schema.replication_group_members;"), print_output=False)
+                if config.get("_MODE") == "mgr" else (0, "", ""))
         finally:
             ssh.close()
         is_slave = "Replica_IO_Running" in repl
+        detail = (f"{ver.strip()} · MGR" if config.get("_MODE") == "mgr"
+                  else f"{ver.strip()} · {'slave' if is_slave else 'master'}")
         node = {"ip": ip, "state": "running" if active.strip() == "active" else "stopped",
-                "detail": f"{ver.strip()} · {'slave' if is_slave else 'master'}", "uptime": up.strip()}
+                "detail": detail, "uptime": up.strip()}
         out["nodes"].append(node)
-        if is_slave:
+        if config.get("_MODE") == "mgr" and mgr.strip():
+            out["pre"].append({"title": f"{ip} · group members", "text": mgr.strip()})
+        elif is_slave:
             keep = [ln for ln in repl.splitlines()
                     if re.search(r"(Running|Source_Host|Seconds_Behind|Last_.*Error)", ln)]
             out["pre"].append({"title": f"{ip} · replica", "text": "\n".join(keep)})
@@ -492,7 +675,10 @@ def teardown(config):
     bp = config.get("prefix") or config.get("base_path") or "/opt/mysql"
     return {"units": ["mysql"],
             "dirs": [bp, bundle_generic.remote_dir(KEY), "/tmp/mysql-*"],
-            "users": [RUN_USER], "ports": [config.get("port") or 3306]}
+            "files": list(CLIENT_LINKS),
+            "users": [RUN_USER],
+            "ports": ([config.get("port") or 3306, (config.get("port") or 3306) + 1]
+                      if config.get("_MODE") == "mgr" else [config.get("port") or 3306])}
 
 
 BUNDLE = {
@@ -510,7 +696,7 @@ BUNDLE = {
 
 SPEC = {
     "key": KEY, "name": "MySQL", "badge": "MY",
-    "desc": "关系数据库 · 单机 / 主从 GTID 复制",
+    "desc": "关系数据库 · 单机 / 主从 GTID 复制 / MGR 集群",
     "modes": MODES,
     "form": FORM,
     "bundle_form": BUNDLE_FORM,

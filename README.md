@@ -5,7 +5,7 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Platform](https://img.shields.io/badge/platform-CentOS%207%2B%20%7C%20Rocky%20Linux-lightgrey)
 
-> 无需复杂配置，一键搭建 PostgreSQL 单机 / 主从流复制 / Patroni+etcd 高可用集群；内置 Web 图形化部署平台，扩展支持 Nginx / Redis / MinIO / MySQL / Kafka / Nacos 六大组件，在线/离线双链路、实时进度、配置预览编辑、一键卸载。
+> 无需复杂配置，一键搭建 PostgreSQL 单机 / 主从流复制 / Patroni+etcd 高可用集群；内置 Web 图形化部署平台，扩展支持 Nginx / Redis / MinIO / MySQL / Kafka / Nacos / JDK / MongoDB / Elasticsearch / MariaDB / openGauss / OceanBase / Neo4j / Chroma / Qdrant / Kubernetes / ClickHouse / RocketMQ 十八大组件，在线/离线双链路、实时进度、配置预览编辑、一键卸载。
 
 ---
 
@@ -54,12 +54,33 @@
 ```bash
 pip3 install paramiko fastapi uvicorn pymysql psycopg2-binary
 
-# 方式一：浏览器访问 http://127.0.0.1:8765
+# 方式一：浏览器访问——备份灾备 http://127.0.0.1:8765/ ，组件部署 http://127.0.0.1:8765/deploy/
 python server/app.py
 
 # 方式二：桌面窗口（pywebview 壳，需 pip install pywebview）
 python desktop.py
 ```
+
+### Docker / Docker Compose 部署
+
+平台支持容器化运行（镜像烘焙全部 Python 依赖 + JRE + JDBC 驱动 + 备份工具链，运行时零联网）：
+
+```bash
+# 方式一：Docker Compose（推荐）——构建并后台启动，访问 http://<宿主机>:8765/
+docker compose up -d --build
+docker compose logs -f          # 看日志；docker compose down 停止
+
+# 方式二：docker build + run
+docker build -t pgdeploy-platform:3.13.0 .
+docker run -d --name pgdeploy-platform -p 8765:8765 \
+  -v $(pwd)/data:/app/data --restart unless-stopped pgdeploy-platform:3.13.0
+```
+
+- **数据持久化**：任务库/备份/日志/离线包/加密密钥全部落 `/app/data` 挂载卷（compose 默认绑定宿主机 `./data`，可直接复用现有数据）；容器内监听 `0.0.0.0:8765`
+- **镜像瘦身**：`.dockerignore` 排除 docs 设计文档、截图（qa-screenshots/verify-screenshots）、日志、data 运行数据、.pgtest 测试、build/dist 构建产物、探针脚本等非运行时文件；运行时资源（含 aidbm skills/drivers/tools/dm-driver）完整保留
+- **外接元库**：compose 环境变量放开 `PG_DEPLOY_DB_*` 注释即可接 PostgreSQL/MySQL（缺省 sqlite 落数据卷）
+- **离线交付**：联网机构建后 `docker save pgdeploy-platform:3.13.0 -o pgdeploy-platform.tar`，断网机 `docker load -i pgdeploy-platform.tar` 后照常 run/compose（compose 离线时去掉 `--build`，直接用已 load 的镜像）
+- 基础镜像 python:3.11-slim-bookworm（与 AIDBM 上游一致，达梦 dmPython 仅 cp311 预编译扩展）；MySQL 烘焙工具链需先在平台机跑 `aidbm/scripts/docker_prep_tools.sh` 生成 `.docker-bake/` 再构建，未生成时为纯应用镜像（相关功能按既有提示降级）
 
 ### 组件矩阵
 
@@ -69,23 +90,52 @@ python desktop.py
 | Nginx | 单机（多台逐机独立部署） | 1~8 | 1.26 stable 源码编译 | 80 |
 | Redis | 单机 / 主从（1主N从） | 1~8 / 2~8 | 7.2 源码编译 | 6379 |
 | MinIO | 单机 / 分布式（每节点 2 盘） | 1~8 / 3~8 | 官方单二进制 | 9000 / 9001 |
-| MySQL | 单机 / 主从（GTID 自动定位） | 1~8 / 2~8 | 8.0.28 官方二进制包 | 3306 |
+| MySQL | 单机 / 主从（GTID 自动定位）/ MGR 集群（单主，包自带插件） | 1~8 / 2~8 / 3 | 8.0.28 官方二进制包 | 3306（MGR 组通信 +1） |
 | Kafka | 单机 / 集群（KRaft 免 ZooKeeper） | 1~8 / 3 | 3.9.1 官方 tgz + Java 21 | 9092 / 9093 |
 | Nacos | 单机（Derby/MySQL/PG 三选）/ 集群（外接 MySQL/PG） | 1~8 / 3 | 3.3.1 官方 tgz + Java 21（内置 PG 插件/驱动） | 8848（+gRPC/Raft）/ 控制台 8080 |
 | JDK | 单机（多台逐机独立部署，同机可切版本） | 1~8 | Liberica full 最新构建：17.0.21.1+5 / 21.0.13.1+5 / 25.0.5.1+5 | 无 |
+| MongoDB | 单机 / 副本集（rs0，keyFile 鉴权） | 1~8 / 3 | 7.0.14 官方 tgz + mongosh | 27017 |
+| Elasticsearch | 单机 / 集群（certutil 自签 CA + 传输 TLS，强制 security） | 1~8 / 3 | 8.15.3 官方 tarball（内置 JDK） | 9200 / 9300 |
+| MariaDB | 单机（多台逐机独立部署，binlog 开启）/ Galera 集群（wsrep 多主，SST rsync） | 1~8 / 3 | 10.11.20 官方 bintar（EL10 兼容适配；Galera 库依赖 openssl10，EL10 无→私有 lib 配方，同 openGauss） | 3306（Galera 另 4567/4568/4444） |
+| openGauss | 单机（多台逐机独立部署，omm 初始用户 + dkadmin 远程备份用户） | 1~8 | 5.0.0 华为云 OBS tar.bz2（EL10 兼容软链 + 私有 openssl10） | 5432 |
+| OceanBase | 单机（obd + rpm 本地镜像，mini 规格，systemd 包装开机自启） | 1~8 | 4.3.5.6 阿里镜像 el8 rpm 四件套（EL10 兼容） | 2881 / 2882 |
+| Neo4j | 单机（社区版，初始密码 + 私有 JDK21，备份走离线 dump 通道） | 1~8 | 5.26.0 官方 yum rpm（dist tarball 已 403，如实改用 rpm）+ 清华 Adoptium JDK21 | 7474 / 7687 |
+| Chroma | 单机（venv + pip，token 鉴权可选，备份为目录级 tar 快照） | 1~8 | chromadb 1.5.9 清华 pypi（离线 wheel 闭包，含 Linux-only 条件依赖补下） | 8000 |
+| Qdrant | 单机（单二进制 + config.yaml，api-key 鉴权可选，备份走原生 REST 快照） | 1~8 | 1.12.4 官方 release（ghfast 代理；1.20.3 需 GLIBC_2.43 与 EL10 不兼容，如实记录） | 6333 / 6334 |
+| Kubernetes | Kubeadm 单 Master（1+N）/ 3 Master HA（kube-vip API VIP，恰 3 台时 master 兼 worker） | 2~8 / 3~8 | v1.30.14 Ali yum rpm + containerd.io 1.7.27 + flannel v0.26.7（核心镜像 Ali 源，flannel/kube-vip 走 ghcr 代理）；etcd 每日快照保留 7 天 | 6443（另 10250/2379/2380，flannel 8472/udp） |
+| ClickHouse | 单机（多台逐机独立部署）/ 集群（1 分片 3 副本 ReplicatedMergeTree + 内置 clickhouse-keeper 免 ZooKeeper） | 1~8 / 3 | 25.8.33.6 LTS Ali yum rpm 三件套（静态构建零外部依赖） | 8123 HTTP / 9000 native（另 9009 interserver，集群 9181 keeper / 9234 raft） |
+| RocketMQ | 单机（NameServer+Broker 同机）/ 集群（3 节点 DLedger Raft commitlog 3 副本，自动选主/故障转移，免 ZooKeeper） | 1~8 / 3 | 5.3.4 官方 zip（Ali/华为/清华镜像）+ Java 21；JVM/内核/句柄/commitlog 段全面调优 | 9876 namesrv / 10911 broker（另 10909 VIP / 10912 HA，集群 40911 DLedger） |
 
 ### 平台特性
 
-- **在线/离线双链路**：在线自动多源下载（华为云/GitHub 加速等）；离线包由辅助机一键制作（发行包 + RPM 依赖闭包，安装前 NVR 过滤），目标机零联网部署
+- **在线/离线双链路**：在线自动多源下载（华为云/GitHub 加速等）；离线包由辅助机一键制作（发行包 + RPM 依赖闭包，安装前 NVR 过滤），目标机零联网部署；离线包台账落库（路径/制作人/制作时间/所属应用/版本/大小），默认保存目录可配置，切换目录后历史记录仍可查
 - **实时进度**：WebSocket 推送阶段/百分比/逐机状态，支持取消
 - **配置预览与编辑**：部署前预览全部配置文件，可编辑段保存后生效；引擎自动生成段（角色/复制/集群成员/鉴权密钥）只读或强制重写，防误改
-- **部署后功能验证**：每组件内置真实功能校验（如 MySQL GTID 复制、Kafka 建题验副本、Nacos 跨节点配置读写）
+- **部署后功能验证**：每组件内置真实功能校验（如 MySQL GTID 复制/MGR 跨节点写读、MariaDB Galera 跨节点同步读、Kafka 建题验副本、Nacos 跨节点配置读写、K8s 全节点 Ready + 跨节点测试 Pod + etcd 快照、ClickHouse keeper quorum + ReplicatedMergeTree 三副本跨节点同步读写、RocketMQ DLedger 选主 + 真实发送 1000 条 + 三副本 commitlog 偏移一致）
 - **安全默认值**：Redis requirepass / MinIO 账号密码 / MySQL root 密码表单必填；Nacos 强制开启鉴权并自动用表单密码初始化管理员 nacos（3.x 无默认密码）
 - **外接数据库免 SSH**：Nacos 外接 MySQL/PG 只需地址/账号/密码，控制端直连自动建库导官方 schema（填了库主机 SSH 密码则经 SSH 执行）；表单内置「测试连接」按钮预检连通性
 - **一键卸载零残留**：停服务 → 删 unit/目录/专用用户 → 残留检查；每组件自动安装日志清理定时器（保留 30 天 / 上限 5GB）
-- **任务历史分页**：部署/制作/卸载任务全量入库，分页查询
+- **任务历史分页**：部署/制作/卸载任务全量入库，分页查询；所有列表每页条数可调（10/20/30/40/50/100），表格宽度不足时横向滑动不错位
 
 > 目标机要求：RPM 系发行版（实测 Rocky Linux 10.x），root SSH 可达；组件细节见 `deploykit/components/` 各模块。
+
+---
+
+## 内置备份灾备平台（AIDBM）
+
+本仓库已合并 AIDBM（git subtree 收编于 `aidbm/`，除下述已批准的最小修复外零改动）：
+
+- 统一入口：`python server/app.py` → 备份灾备 `http://127.0.0.1:8765/`，组件部署 `http://127.0.0.1:8765/deploy/`
+- 统一登录：AIDBM 账号体系（内置 admin/admin123，生产务必改密）；部署侧 admin/operator 全功能、viewer 只读
+- 数据目录：`data/aidbm/{instance,backups,logs}`（环境变量 INSTANCE_DIR/BACKUP_ROOT/LOG_DIR 可覆盖）
+- 任务库后端：两侧均支持 sqlite（默认）/PostgreSQL/MySQL。AIDBM 元库在「系统设置 → 元数据库」UI 一键切换；
+  部署任务库用环境变量 `PG_DEPLOY_DB_BACKEND/HOST/PORT/USER/PASSWORD/NAME`（缺省回落 `META_DB_*` 同名变量），
+  默认库名 `pgdeploy`——两平台可接同一数据库实例（同实例不同库，表互不干扰），目标库不存在时自动创建；
+  切换后端不迁移历史任务（旧库数据保留在原后端），加密密钥始终在 `data/secret.key`
+- 旧 backup-platform 实例迁移：①零拷贝——设上述环境变量指向旧目录；②停服拷贝旧 instance/backups/logs 到 data/aidbm/ 对应位置
+- 上游升级：`git fetch aidbm-upstream && git subtree pull --prefix=aidbm aidbm-upstream <新标签> --squash`；
+  升级前备份 data/aidbm/instance/；合并后按设计文档 §6 检查清单核对桥接层并跑全量回归
+- 铁律：禁止修改 aidbm/ 内任何文件，修复一律走上游仓库。**唯一已批准破例**：`aidbm/core/engines/elasticsearch.py` `_export_docs` 删除 scroll 请求体中的 `track_total_hits: False`（ES 7.x+ scroll 上下文拒绝该参数导致备份必失败，1 行修复，待上游同步后移除）
 
 ---
 

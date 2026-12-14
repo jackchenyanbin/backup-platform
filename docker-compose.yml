@@ -1,0 +1,25 @@
+# 合并平台（AIDBM 备份灾备 + 组件部署）一键编排
+# 启动：docker compose up -d        访问：http://<宿主机>:8765/
+# 数据：./data 绑定挂载（任务库/备份/日志/离线包持久化，复用宿主机现有数据）
+# 停止：docker compose down         日志：docker compose logs -f
+services:
+  platform:
+    build: .
+    image: pgdeploy-platform:3.13.0
+    container_name: pgdeploy-platform
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./data:/app/data
+    environment:
+      TZ: Asia/Shanghai
+      PG_DEPLOY_HOST: 0.0.0.0
+      WEB_PORT: "8765"
+      # 可选：外接元数据库（缺省 sqlite 落数据卷），与 AIDBM 元库配置对齐
+      # PG_DEPLOY_DB_BACKEND: postgresql   # sqlite / postgresql / mysql
+      # PG_DEPLOY_DB_HOST: 192.168.1.10
+      # PG_DEPLOY_DB_PORT: "5432"
+      # PG_DEPLOY_DB_USER: postgres
+      # PG_DEPLOY_DB_PASSWORD: changeme
+      # PG_DEPLOY_DB_NAME: pgdeploy
+    restart: unless-stopped

@@ -5,4 +5,4 @@ from .context import DeployContext, DeployCancelled
 from .engine import run_deploy, run_teardown, run_bundle, STAGE_WEIGHTS
 from .status import query_status, test_connection
 
-__version__ = "3.5.1"
+__version__ = "3.13.0"

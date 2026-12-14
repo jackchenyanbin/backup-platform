@@ -28,3 +28,25 @@ def register_all():
     nacos.register()
     from .components import jdk
     jdk.register()
+    from .components import mongodb
+    mongodb.register()
+    from .components import elasticsearch
+    elasticsearch.register()
+    from .components import mariadb
+    mariadb.register()
+    from .components import opengauss
+    opengauss.register()
+    from .components import oceanbase
+    oceanbase.register()
+    from .components import neo4j
+    neo4j.register()
+    from .components import chroma
+    chroma.register()
+    from .components import qdrant
+    qdrant.register()
+    from .components import kubernetes
+    kubernetes.register()
+    from .components import clickhouse
+    clickhouse.register()
+    from .components import rocketmq
+    rocketmq.register()
