@@ -1,0 +1,11 @@
+schema_version: 1
+module_path: api_layer
+title: Flask REST API 层
+scope:
+    - api/
+source_files: []
+depends_on: []
+related_to:
+    - path: scripts_qa
+    - path: tests
+    - path: ui_templates_static
