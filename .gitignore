@@ -53,6 +53,7 @@ core/plugins/state/
 .coverage
 artifacts/
 packages/
+.idea
 
 # ---- AI 智能助手：随私有仓库与镜像一并交付（2026-11-26 用户拍板） ----
 # （原排除条目已移除）
