@@ -1,0 +1,219 @@
+/* =============================================================
+   多页签工作台（/workspace 壳）— 页签条 / iframe 容器 / 页签菜单
+   仅 workspace.html 引入；帧内页面适配在 app.css（.aidbm-inframe）。
+   颜色 / 间距 / 圆角一律引用 app.css Design Tokens（明暗主题自动适配）。
+   ============================================================= */
+
+/* 壳内容区：页签条 +  iframe 容器占满视口剩余高度 */
+body[data-page="workspace"] .content {
+  padding-left: var(--space-md);
+  padding-right: var(--space-md);
+  padding-bottom: var(--space-md);
+  height: 100vh;
+}
+body[data-page="workspace"] .content-inner { min-height: 0; }
+
+/* ---------- 页签条 ---------- */
+.tabbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex: 0 0 auto;
+  background: var(--card-bg);
+  border: 1px solid var(--border-base);
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: 6px 8px;
+}
+.tabbar-scroll {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.tabbar-scroll::-webkit-scrollbar { height: 4px; }
+.tabbar-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong); border-radius: 999px;
+}
+.tab-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  max-width: 180px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.tab-item:hover { background: var(--sidebar-hover); color: var(--text-primary); }
+.tab-item.active {
+  background: var(--primary-bg);
+  border-color: var(--primary);
+  color: var(--primary-hover);
+  font-weight: var(--weight-medium);
+}
+html[data-theme="dark"] .tab-item.active {
+  background: rgba(13, 148, 136, .16);
+  color: #5EEAD4;
+}
+.tab-item .tab-ico { font-size: 14px; }
+.tab-item .tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px; height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  opacity: .55;
+  cursor: pointer;
+  font-size: 13px;
+}
+.tab-close:hover { background: var(--error); color: #fff; opacity: 1; }
+
+/* ---------- 页签条右侧工具 ---------- */
+.tabbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.tab-count {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.tab-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px; height: 30px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-md);
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 14px;
+}
+.tab-tool-btn:hover { color: var(--primary); border-color: var(--primary); }
+
+/* ---------- 页签操作下拉菜单 ---------- */
+.tabbar-menu-wrap { position: relative; }
+.tab-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 216px;
+  display: none;
+  background: var(--card-bg);
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  padding: 6px;
+  z-index: 1060;
+}
+.tab-menu.show { display: block; }
+.tab-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.tab-menu-item i { font-size: 14px; color: var(--text-secondary); }
+.tab-menu-item:hover:not(:disabled) { background: var(--sidebar-hover); }
+.tab-menu-item:disabled { opacity: .45; cursor: not-allowed; }
+.tab-menu-sep { height: 1px; background: var(--border-base); margin: 6px 4px; }
+.tab-max-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 4px;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+.tab-max-row input {
+  width: 64px; height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+.tab-max-save {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: #fff;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+.tab-max-save:hover { background: var(--primary-hover); }
+.tab-max-hint {
+  padding: 0 10px 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* ---------- 右键上下文菜单（fixed，随鼠标定位） ---------- */
+.tab-ctx {
+  position: fixed;
+  display: none;
+  min-width: 168px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  padding: 6px;
+  z-index: 2000;
+}
+.tab-ctx.show { display: block; }
+
+/* ---------- iframe 容器：占满剩余高度，页签保活（隐藏不销毁） ---------- */
+.tab-frames {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 1px solid var(--border-base);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--page-bg);
+  overflow: hidden;
+}
+.tab-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: none;
+  background: var(--page-bg);
+}
+.tab-frame.active { display: block; }

@@ -56,10 +56,10 @@
     $("rwKpi").innerHTML = cards.map(([label, val, sub]) => {
       const danger = (label === "可疑 / 隔离" && (s.suspect || s.quarantined)) ||
                      (label === "完整性漂移" && s.drift);
-      return `<div class="col-6 col-md-4 col-xl-2"><div class="page-card h-100">
-        <div class="small text-muted">${esc(label)}</div>
-        <div class="mt-1" style="font-size:1.5rem;font-weight:700;color:${danger ? "var(--danger,#ef4444)" : "var(--text-primary,#0f172a)"}">${esc(val)}</div>
-        <div class="small text-muted">${esc(sub)}</div></div></div>`;
+      return `<div class="col-6 col-md-4 col-xl-2"><div class="stx-stat ${danger ? "stx-stat--bad" : ""}">
+        <div class="stx-stat-label">${esc(label)}</div>
+        <div class="stx-stat-value"${danger ? ' style="color:var(--danger,#ef4444)"' : ""}>${esc(val)}</div>
+        <div class="stx-stat-meta">${esc(sub)}</div></div></div>`;
     }).join("");
   }
 
@@ -92,20 +92,20 @@
         '<span class="stx-badge stx-badge--success text-success-emphasis me-1">' +
         esc(names[k]) + "</span>").join("") +
         off.map((k) =>
-          '<span class="stx-badge bg-secondary-subtle text-secondary-emphasis me-1">' +
+          '<span class="stx-badge stx-badge--neutral me-1">' +
           esc(names[k]) + "（关）</span>").join("");
     }
   }
 
   function renderConfig(s) {
     $("rwConfig").innerHTML = Object.keys(CFG_LABELS).map((k) => `
-      <div class="col-md-6">
+      <div class="fg-6 form-checks">
         <label class="stx-check small" for="cfg_${k}"><input class="stx-switch rw-cfg" type="checkbox" id="cfg_${k}" data-key="${k}"
                  ${s.config[k] ? "checked" : ""}>${esc(CFG_LABELS[k])}</label>
       </div>`).join("");
     const fs = s.fs_capability || {};
     $("rwFs").innerHTML = `
-      <div class="mb-2"><span class="stx-badge ${fs.available ?"bg-success" : "bg-secondary"}">
+      <div class="mb-2"><span class="stx-badge ${fs.available ?"stx-badge--success" : "stx-badge--neutral"}">
         ${fs.available ? "能力可用" : "不可用"}</span>
         <span class="ms-2">${fs.enabled ? "已启用" : "未启用"}</span></div>
       <div class="text-muted">${esc(fs.reason || "-")}</div>
@@ -147,7 +147,7 @@
     $("rwEvents").innerHTML = rows.map((e) => `
       <tr>
         <td class="small text-nowrap">${esc((e.at || "").slice(5, 19).replace("T", " "))}</td>
-        <td class="small"><span class="stx-badge ${e.level ==="critical" ? "bg-danger" : "bg-secondary"}">${esc(EVENT_NAMES[e.event] || e.event)}</span></td>
+        <td class="small"><span class="stx-badge ${e.level ==="critical" ? "stx-badge--danger" : "stx-badge--neutral"}">${esc(EVENT_NAMES[e.event] || e.event)}</span></td>
         <td class="small text-muted">${esc((e.detail || "").slice(0, 90))}</td>
       </tr>`).join("");
   }

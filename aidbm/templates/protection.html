@@ -1,24 +1,18 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-header">
-  <h4 class="page-title"><i class="bi bi-shield-lock"></i> 保护策略</h4>
-  <p class="text-muted mb-0">分层分级数据保护：核心（近实时）/ 重要（分钟级）/ 一般（小时级）RPO-RTO SLA</p>
-</div>
-
-<!-- 操作栏 -->
-<div class="page-card mb-3">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <div class="d-flex gap-2">
-      <button class="stx-btn stx-btn--sm" onclick="openPolicyModal()">
-        <i class="bi bi-plus-lg me-1"></i>新建策略
-      </button>
-      <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="loadPolicies()">
-        <i class="bi bi-arrow-clockwise me-1"></i>刷新
-      </button>
-    </div>
-    <div class="text-muted small">
-      <i class="bi bi-info-circle me-1"></i>策略绑定到任务后，其等级 / 适配层 / RPO / RTO 自动写入任务
-    </div>
+<div class="toolbar">
+  <div>
+    <div class="page-title"><i class="bi bi-shield-lock"></i> 保护策略</div>
+    <div class="page-sub">分层分级数据保护：核心（近实时）/ 重要（分钟级）/ 一般（小时级）RPO-RTO SLA</div>
+  </div>
+  <div class="toolbar-actions">
+    <span class="text-muted small"><i class="bi bi-info-circle me-1"></i>策略绑定到任务后，其等级 / 适配层 / RPO / RTO 自动写入任务</span>
+    <button class="stx-btn stx-btn--sm" onclick="openPolicyModal()">
+      <i class="bi bi-plus-lg me-1"></i>新建策略
+    </button>
+    <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="loadPolicies()">
+      <i class="bi bi-arrow-clockwise me-1"></i>刷新
+    </button>
   </div>
 </div>
 
@@ -64,12 +58,12 @@
       <div class="stx-modal-body">
         <form id="policyForm">
           <input type="hidden" id="p_id">
-          <div class="row g-3">
-            <div class="col-md-7">
+          <div class="form-grid">
+            <div class="fg-7 form-field">
               <label class="stx-label">策略名称 *</label>
               <input type="text" class="stx-input" id="p_name" required placeholder="如 核心交易库保护策略">
             </div>
-            <div class="col-md-5">
+            <div class="fg-5 form-field">
               <label class="stx-label">保护等级 *</label>
               <select class="stx-select" id="p_level" onchange="onLevelChange()">
                 <option value="core">核心（近实时 RPO≈0）</option>
@@ -77,33 +71,35 @@
                 <option value="general" selected>一般（小时级 RPO）</option>
               </select>
             </div>
-            <div class="col-md-6">
+            <div class="fg-6 form-field">
               <label class="stx-label">RPO 目标（分钟）</label>
               <input type="number" class="stx-input" id="p_rpo" min="0" value="240">
               <div class="stx-hint">0 表示近实时（强同步 / 准同步）。</div>
             </div>
-            <div class="col-md-6">
+            <div class="fg-6 form-field">
               <label class="stx-label">RTO 目标（分钟）</label>
               <input type="number" class="stx-input" id="p_rto" min="0" value="240">
             </div>
           </div>
 
-          <hr class="my-3">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h6 class="text-muted mb-0"><i class="bi bi-clock-history me-1"></i>备份频次与周期（绑定任务后由策略托管）</h6>
-            <button type="button" class="stx-btn stx-btn--outline stx-btn--sm" onclick="fillPolicyDefaults()">
-              <i class="bi bi-magic me-1"></i>按等级填充默认
-            </button>
+          <hr class="form-sep my-3">
+          <div class="card-section-title d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><i class="bi bi-clock-history"></i> 备份频次与周期（绑定任务后由策略托管）</span>
+            <div class="head-actions">
+              <button type="button" class="stx-btn stx-btn--outline stx-btn--sm" onclick="fillPolicyDefaults()">
+                <i class="bi bi-magic me-1"></i>按等级填充默认
+              </button>
+            </div>
           </div>
-          <div class="row g-3">
-            <div class="col-md-6">
+          <div class="form-grid">
+            <div class="fg-6 form-field">
               <label class="stx-label">调度模式</label>
               <select class="stx-select" id="p_sched_mode">
                 <option value="full_only">单一周期（每次都是全量）</option>
                 <option value="mixed">组合策略（增量节奏 + 周期全量）</option>
               </select>
             </div>
-            <div class="col-md-6">
+            <div class="fg-6 form-field">
               <label class="stx-label">主调度方式</label>
               <select class="stx-select" id="p_sched_type" onchange="onSchedTypeChange()">
                 <option value="interval">按间隔（每 N 小时/天）</option>
@@ -111,7 +107,7 @@
               </select>
             </div>
 
-            <div class="col-md-6" id="p_interval_box">
+            <div class="fg-6 form-field" id="p_interval_box">
               <label class="stx-label">执行间隔</label>
               <div class="input-group">
                 <input type="number" class="stx-input" id="p_sched_interval_value" min="1" value="1">
@@ -122,54 +118,52 @@
                 </select>
               </div>
             </div>
-            <div class="col-md-6 d-none" id="p_cron_box">
+            <div class="fg-6 form-field d-none" id="p_cron_box">
               <label class="stx-label">cron 表达式</label>
               <input type="text" class="stx-input font-code" id="p_sched_cron" placeholder="0 2 * * *">
               <div class="stx-hint">分 时 日 月 周，例如 <code>0 2 * * *</code> 每天 02:00。</div>
             </div>
 
-            <div class="col-12" id="p_full_box">
+            <div class="fg-12 form-field" id="p_full_box">
               <label class="stx-label">全量周期</label>
-              <div class="row g-2 align-items-end">
-                <div class="col-md-3">
+              <div class="form-grid">
+                <div class="fg-3 form-field">
                   <select class="stx-select" id="p_full_type" onchange="onFullTypeChange()">
                     <option value="week">按周</option>
                     <option value="cron">按 cron</option>
                   </select>
                 </div>
-                <div class="col-md-5" id="p_full_days_box">
-                  <div class="d-flex flex-wrap gap-2 small">
-                    <label class="stx-check"><input class="p-full-day" type="checkbox" value="0" id="pfd0">周一</label>
-                    <label class="stx-check"><input class="p-full-day" type="checkbox" value="1" id="pfd1">周二</label>
-                    <label class="stx-check"><input class="p-full-day" type="checkbox" value="2" id="pfd2">周三</label>
-                    <label class="stx-check"><input class="p-full-day" type="checkbox" value="3" id="pfd3">周四</label>
-                    <label class="stx-check"><input class="p-full-day" type="checkbox" value="4" id="pfd4">周五</label>
-                    <label class="stx-check"><input class="p-full-day" type="checkbox" value="5" id="pfd5">周六</label>
-                    <label class="stx-check"><input class="p-full-day" type="checkbox" value="6" id="pfd6" checked>周日</label>
-                  </div>
+                <div class="fg-5 form-checks" id="p_full_days_box">
+                  <label class="stx-check"><input class="p-full-day" type="checkbox" value="0" id="pfd0">周一</label>
+                  <label class="stx-check"><input class="p-full-day" type="checkbox" value="1" id="pfd1">周二</label>
+                  <label class="stx-check"><input class="p-full-day" type="checkbox" value="2" id="pfd2">周三</label>
+                  <label class="stx-check"><input class="p-full-day" type="checkbox" value="3" id="pfd3">周四</label>
+                  <label class="stx-check"><input class="p-full-day" type="checkbox" value="4" id="pfd4">周五</label>
+                  <label class="stx-check"><input class="p-full-day" type="checkbox" value="5" id="pfd5">周六</label>
+                  <label class="stx-check"><input class="p-full-day" type="checkbox" value="6" id="pfd6" checked>周日</label>
                 </div>
-                <div class="col-md-2" id="p_full_time_box">
+                <div class="fg-2 form-field" id="p_full_time_box">
                   <input type="time" class="stx-input" id="p_full_time" value="02:00">
                 </div>
-                <div class="col-md-4 d-none" id="p_full_cron_box">
+                <div class="fg-4 form-field d-none" id="p_full_cron_box">
                   <input type="text" class="stx-input font-code" id="p_full_cron" placeholder="0 2 * * 0">
                 </div>
               </div>
             </div>
 
-            <div class="col-md-3">
+            <div class="fg-3 form-field">
               <label class="stx-label">保留天数</label>
               <input type="number" class="stx-input" id="p_ret_days" min="0" value="14">
             </div>
-            <div class="col-md-3">
+            <div class="fg-3 form-field">
               <label class="stx-label">保留份数</label>
               <input type="number" class="stx-input" id="p_ret_count" min="0" value="50">
             </div>
-            <div class="col-md-3">
+            <div class="fg-3 form-field">
               <label class="stx-label">锁定天数（不可删）</label>
               <input type="number" class="stx-input" id="p_ret_lock" min="0" value="0">
             </div>
-            <div class="col-md-3">
+            <div class="fg-3 form-field">
               <label class="stx-label">备份模式（空=随任务）</label>
               <select class="stx-select" id="p_backup_mode">
                 <option value="">随任务既有设置</option>
@@ -201,7 +195,9 @@
             </div>
           </div>
 
-          <label class="stx-check mt-3" for="p_enabled"><input  type="checkbox" id="p_enabled" checked>启用策略</label>
+          <div class="form-checks mt-3">
+            <label class="stx-check" for="p_enabled"><input  type="checkbox" id="p_enabled" checked>启用策略</label>
+          </div>
         </form>
       </div>
       <div id="pFormError" class="px-3 pb-1 small text-danger d-none"></div>

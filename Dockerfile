@@ -1,6 +1,6 @@
 # 合并平台（AIDBM 备份灾备 + 组件部署，单端口 8765）—— Docker 镜像
-# 构建：docker build -t pgdeploy-platform:3.13.0 .
-# 运行：docker run -d -p 8765:8765 -v $(pwd)/data:/app/data pgdeploy-platform:3.13.0
+# 构建：docker build -t deploy-platform:3.13.0 .
+# 运行：docker run -d -p 8765:8765 -v $(pwd)/data:/app/data deploy-platform:3.13.0
 # 编排：docker compose up -d   （见 docker-compose.yml）
 #
 # 基础镜像与 aidbm 上游一致（python:3.11-slim-bookworm）：dmPython 仅 cp311
@@ -10,7 +10,7 @@
 # 非运行时文件（docs 设计文档/截图/日志/测试/构建产物）由 .dockerignore 排除。
 FROM python:3.11-slim-bookworm
 
-LABEL org.opencontainers.image.title="pgdeploy+aidbm" \
+LABEL org.opencontainers.image.title="deploy+aidbm" \
       org.opencontainers.image.version="3.13.0" \
       org.opencontainers.image.description="组件部署 + 备份灾备合并平台（离线运行）"
 

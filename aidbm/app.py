@@ -481,6 +481,16 @@ def create_app() -> Flask:
     def dashboard_page():
         return render_template("dashboard.html", page="dashboard")
 
+    @app.route("/workspace")
+    @login_required
+    def workspace_page():
+        """多页签工作台壳：侧栏 + 页签条 + iframe 容器。
+
+        顶层直访功能页时由 base.html 引导脚本跳转到本页（hash 携带原路径），
+        功能页在页签 iframe 内加载；页签上限用户可设，全局硬顶 50。
+        """
+        return render_template("workspace.html", page="workspace")
+
     @app.route("/tasks")
     @login_required
     def tasks_page():

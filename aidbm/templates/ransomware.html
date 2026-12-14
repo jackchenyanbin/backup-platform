@@ -1,18 +1,20 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-header">
-  <h4 class="page-title"><i class="bi bi-shield-exclamation"></i> 数据安全</h4>
-  <p class="text-muted mb-0"><b>平台级防线</b>：对所有任务、所有备份、所有恢复入口自动生效 —— 备份后检测 → 可疑隔离 → 保留锁定 → 恢复安全门 → 每任务最后一个可信恢复点 → 产物不可变</p>
+<div class="toolbar">
+  <div>
+    <div class="page-title"><i class="bi bi-shield-exclamation"></i> 数据安全</div>
+    <div class="page-sub"><b>平台级防线</b>：对所有任务、所有备份、所有恢复入口自动生效 —— 备份后检测 → 可疑隔离 → 保留锁定 → 恢复安全门 → 每任务最后一个可信恢复点 → 产物不可变</div>
+  </div>
 </div>
 
-<div class="stx-alert stx-alert--info py-2 small">
+<div class="stx-alert stx-alert--info py-2 small mb-3">
   <b>诚实边界</b>：完全离线环境无病毒库，检测采用启发式（体积突变 / 熵值 / 结构嗅探）+ sha256 完整性基线，
   <b>不是病毒查杀</b>；「可疑」表示需人工复核而非确诊。应用层锁与 <code>chmod</code> 防误删，
   <code>root</code> 仍可强删；真正的物理不可变需内核 immutable 或 S3 Object Lock。
 </div>
 
 <div id="rwNotice" class="stx-alert d-none py-2 small"></div>
-<div class="row g-3 mb-3" id="rwKpi"></div>
+<div class="row g-2 mb-3" id="rwKpi"></div>
 
 <div class="page-card mb-3 py-2 px-3 d-flex flex-wrap align-items-center gap-3 small">
   <span class="fw-semibold"><i class="bi bi-diagram-3"></i> 平台级生效范围</span>
@@ -27,8 +29,8 @@
   <div class="col-lg-7">
     <div class="page-card mb-3">
       <div class="card-section-title"><i class="bi bi-toggles"></i> 防护措施</div>
-      <div class="row g-2" id="rwConfig"></div>
-      <div class="d-flex gap-2 mt-3 flex-wrap">
+      <div class="form-grid" id="rwConfig"></div>
+      <div class="form-actions mt-3">
         <button class="stx-btn stx-btn--sm" id="rwSaveCfg"><i class="bi bi-check2"></i> 保存配置</button>
         <button class="stx-btn stx-btn--outline stx-btn--sm" id="rwScanRecent"><i class="bi bi-search"></i> 补扫存量备份</button>
         <button class="stx-btn stx-btn--outline stx-btn--sm" id="rwRefresh"><i class="bi bi-arrow-clockwise"></i> 刷新态势</button>
@@ -66,5 +68,5 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/ransomware.js?v=2026120451"></script>
+<script src="/static/js/ransomware.js?v=2026121407"></script>
 {% endblock %}

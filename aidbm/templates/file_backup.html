@@ -5,11 +5,13 @@
     <div class="page-title">文件备份</div>
     <div class="page-sub">无需安装 Agent，基于 SSH / Agent 通道实现文件 / 目录的备份与恢复（主机凭据在「主机纳管」维护）</div>
   </div>
-  <a class="stx-btn stx-btn--outline stx-btn--sm" href="/hosts" title="主机纳管：维护 SSH / Agent 执行通道凭据"><i class="bi bi-hdd-network"></i> 主机纳管</a>
-  <a class="stx-btn stx-btn--outline stx-btn--sm" href="/file-sync" title="文件实时同步：按间隔只拉取变更文件，版本化保留"><i class="bi bi-broadcast-pin"></i> 实时同步</a>
-  <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="refreshFileBackup()" title="刷新"><i class="bi bi-arrow-clockwise"></i> 刷新</button>
-  <a class="stx-btn stx-btn--outline stx-btn--sm" href="/api/tasks/template?type=file" title="下载导入模板（Excel：填写说明 / 备份任务清单 / 取值参考，含 Agent 通道与示例行）"><i class="bi bi-file-earmark-spreadsheet"></i> 模板</a>
-  <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="importFileTasksCsv()" title="批量导入：支持 Excel(.xlsx) 与 CSV，中英表头均可"><i class="bi bi-upload"></i> 导入</button>
+  <div class="toolbar-actions">
+    <a class="stx-btn stx-btn--outline stx-btn--sm" href="/hosts" title="主机纳管：维护 SSH / Agent 执行通道凭据"><i class="bi bi-hdd-network"></i> 主机纳管</a>
+    <a class="stx-btn stx-btn--outline stx-btn--sm" href="/file-sync" title="文件实时同步：按间隔只拉取变更文件，版本化保留"><i class="bi bi-broadcast-pin"></i> 实时同步</a>
+    <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="refreshFileBackup()" title="刷新"><i class="bi bi-arrow-clockwise"></i> 刷新</button>
+    <a class="stx-btn stx-btn--outline stx-btn--sm" href="/api/tasks/template?type=file" title="下载导入模板（Excel：填写说明 / 备份任务清单 / 取值参考，含 Agent 通道与示例行）"><i class="bi bi-file-earmark-spreadsheet"></i> 模板</a>
+    <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="importFileTasksCsv()" title="批量导入：支持 Excel(.xlsx) 与 CSV，中英表头均可"><i class="bi bi-upload"></i> 导入</button>
+  </div>
 </div>
 
 <!-- ============ 文件备份任务 ============ -->

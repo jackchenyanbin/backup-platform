@@ -5,8 +5,10 @@
     <div class="page-title">克隆服务</div>
     <div class="page-sub">选择备份记录 → 免审批拉起隔离克隆库（VDB）→ 校验使用 → 恢复到目标主机（含异机） / 快照 / 到期自动销毁</div>
   </div>
-  <button class="stx-btn" id="newCloneBtn"><i class="bi bi-plus-lg"></i> 立即克隆</button>
-  <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="loadClones()" title="刷新"><i class="bi bi-arrow-clockwise"></i> 刷新</button>
+  <div class="toolbar-actions">
+    <button class="stx-btn stx-btn--sm" id="newCloneBtn"><i class="bi bi-plus-lg"></i> 立即克隆</button>
+    <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="loadClones()" title="刷新"><i class="bi bi-arrow-clockwise"></i> 刷新</button>
+  </div>
 </div>
 
 <div class="page-card">
@@ -23,12 +25,12 @@
 </div>
 
 <div class="page-card mt-3" style="flex:0 0 auto">
-  <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
-    <div>
-      <span class="fw-semibold">已拉起的克隆库（VDB）</span>
-      <span class="text-muted small ms-2">隔离副本，可直接连接使用；支持快照与一键回滚，到期自动销毁</span>
+  <div class="card-section-title d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-database"></i> 已拉起的克隆库（VDB）
+      <span class="head-hint ms-2">隔离副本，可直接连接使用；支持快照与一键回滚，到期自动销毁</span></span>
+    <div class="head-actions">
+      <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="loadVdbs()" title="刷新"><i class="bi bi-arrow-clockwise"></i> 刷新</button>
     </div>
-    <button class="stx-btn stx-btn--outline stx-btn--sm ms-auto" onclick="loadVdbs()" title="刷新"><i class="bi bi-arrow-clockwise"></i> 刷新</button>
   </div>
   <div class="table-responsive">
     <table class="stx-table align-middle mb-0">
@@ -100,7 +102,8 @@
         <button type="button" class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="stx-modal-body">
-        <div class="mb-3">
+        <div class="form-grid">
+        <div class="fg-12 form-field">
           <label class="stx-label">克隆来源 *</label>
           <div class="d-flex gap-2 flex-wrap">
             <input type="radio" class="btn-check" name="c_source_kind" id="c_sk_record"
@@ -113,7 +116,7 @@
               数据库任务（直连克隆当前数据）</label>
           </div>
         </div>
-        <div class="mb-3 position-relative" id="c_record_box">
+        <div class="fg-12 form-field position-relative" id="c_record_box">
           <label class="stx-label">源备份记录 *</label>
           <input class="stx-input" id="c_source_search" autocomplete="off"
                  placeholder="输入关键字搜索：任务名 / 实例 / ID / 类型">
@@ -122,63 +125,66 @@
           <input type="hidden" id="c_source_record_id">
           <div id="c_mode_hint" class="stx-hint"></div>
         </div>
-        <div class="mb-3" id="c_task_box" style="display:none">
+        <div class="fg-12 form-field" id="c_task_box" style="display:none">
           <label class="stx-label">源数据库任务 *</label>
           <select class="stx-select" id="c_source_task" onchange="cloneTaskChanged()"></select>
           <div class="stx-hint" id="c_task_hint">
             直连克隆：不要求先有备份，平台先抓一份当前数据快照，再拉起克隆库；过程逐步写入「日志」。
           </div>
         </div>
-        <div class="row g-2">
-          <div class="col-7">
-            <label class="stx-label">目标环境 *</label>
-            <input class="stx-input" id="c_target_env" value="clone">
-          </div>
-          <div class="col-5">
-            <label class="stx-label">用途</label>
-            <select class="stx-select" id="c_purpose">
-              <option value="test">测试环境</option>
-              <option value="dev">开发环境</option>
-              <option value="staging">预发布</option>
-              <option value="emergency">应急接管</option>
-            </select>
-          </div>
+        <div class="fg-7 form-field">
+          <label class="stx-label">目标环境 *</label>
+          <input class="stx-input" id="c_target_env" value="clone">
         </div>
-        <div class="stx-hint mt-1">选「应急接管」时，就绪后可做接管就绪检查（直连 / 表数量 / 行数抽样）。</div>
-        <a class="d-inline-block mt-2 text-decoration-none" data-bs-toggle="collapse" href="#cAdvanced" role="button" aria-expanded="false" aria-controls="cAdvanced">
-          <i class="bi bi-sliders"></i> 高级选项
-        </a>
-        <div class="collapse" id="cAdvanced">
+        <div class="fg-5 form-field">
+          <label class="stx-label">用途</label>
+          <select class="stx-select" id="c_purpose">
+            <option value="test">测试环境</option>
+            <option value="dev">开发环境</option>
+            <option value="staging">预发布</option>
+            <option value="emergency">应急接管</option>
+          </select>
+        </div>
+        <div class="fg-12 stx-hint">选「应急接管」时，就绪后可做接管就绪检查（直连 / 表数量 / 行数抽样）。</div>
+        <div class="fg-12">
+          <a class="d-inline-block text-decoration-none" data-bs-toggle="collapse" href="#cAdvanced" role="button" aria-expanded="false" aria-controls="cAdvanced">
+            <i class="bi bi-sliders"></i> 高级选项
+          </a>
+        </div>
+        <div class="fg-12 collapse" id="cAdvanced">
           <div class="border rounded p-3 mt-2">
-            <div class="mb-3">
+            <div class="form-grid">
+            <div class="fg-12 form-field">
               <label class="stx-label">目标主机</label>
               <input class="stx-input" id="c_target_host" list="c_target_host_options"
                      placeholder="必填：纳管主机 IP / 其他机器 IP；本机填 127.0.0.1">
               <datalist id="c_target_host_options"></datalist>
               <div class="stx-hint">克隆库拉起位置。<b>必填</b>：本机没有对应数据库实例时填 127.0.0.1 必然失败（这是最常见的克隆失败原因）。想克隆到其他机器就填那台机器 IP，并确保已纳管 SSH（零安装）；Oracle 用服务器自带的 impdp，平台侧无需客户端。</div>
             </div>
-            <div class="mb-3">
+            <div class="fg-6 form-field">
               <label class="stx-label">目标实例密码</label>
               <input class="stx-input" type="password" id="c_target_password" placeholder="可空：沿用源任务密码">
             </div>
-            <div class="mb-3">
+            <div class="fg-6 form-field">
+              <label class="stx-label">申请人</label>
+              <input class="stx-input" id="c_requested_by" placeholder="留空 = 当前登录用户">
+            </div>
+            <div class="fg-12 form-field">
               <label class="stx-label">要克隆的库（整实例备份用，留空=全部库）</label>
               <input class="stx-input" id="c_databases"
                      placeholder="如 aidbm_t, aidbm_flash（逗号分隔）">
               <div class="stx-hint">整实例备份按库逐个恢复为 clone_N__原库名；库多时建议只填需要的库。</div>
             </div>
-            <div class="mb-3">
-              <label class="stx-label">申请人</label>
-              <input class="stx-input" id="c_requested_by" placeholder="留空 = 当前登录用户">
-            </div>
-            <div class="mb-1">
+            <div class="fg-12 form-field">
               <label class="stx-label">备注</label>
               <textarea class="stx-textarea" id="c_note" rows="2" placeholder="可填写用途说明"></textarea>
             </div>
+            </div>
           </div>
         </div>
-        <div id="c_preflight" class="border rounded p-2 small text-muted mt-3">
+        <div id="c_preflight" class="fg-12 border rounded p-2 small text-muted">
           提交前可先做只读预检：源产物 / 目标端口 / 磁盘余量 / 凭据 / 安全隔离态（不创建申请、不拉起 VDB）。
+        </div>
         </div>
       </div>
       <footer class="stx-modal-foot">
@@ -222,17 +228,27 @@
         <button type="button" class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="stx-modal-body">
-        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-          <input class="stx-input stx-input--sm" id="snapName" placeholder="快照名称（可空）" style="max-width:240px">
-          <select class="stx-select stx-select--sm" id="snapKind" style="max-width:230px">
-            <option value="auto">自动（优先标准备份产物）</option>
-            <option value="native">标准备份产物（含 DDL）</option>
-            <option value="logical">数据级快照（不含 DDL）</option>
-          </select>
-          <button class="stx-btn stx-btn--sm" id="snapCreateBtn"><i class="bi bi-camera"></i> 创建快照</button>
-          <button class="stx-btn stx-btn--sm stx-btn--outline" id="snapPurgeBtn" title="清理已删除快照遗留的产物文件">
-            <i class="bi bi-trash"></i> 清理产物</button>
-          <span class="text-muted small">快照 = VDB 的时间点副本（含 sha256 对账）；「标准备份产物」由数据库自带工具生成，含表结构与一致性快照。</span>
+        <div class="form-grid mb-3">
+          <div class="fg-4 form-field">
+            <label class="stx-label">快照名称</label>
+            <input class="stx-input stx-input--sm" id="snapName" placeholder="快照名称（可空）">
+          </div>
+          <div class="fg-4 form-field">
+            <label class="stx-label">快照类型</label>
+            <select class="stx-select stx-select--sm" id="snapKind">
+              <option value="auto">自动（优先标准备份产物）</option>
+              <option value="native">标准备份产物（含 DDL）</option>
+              <option value="logical">数据级快照（不含 DDL）</option>
+            </select>
+          </div>
+          <div class="fg-4 form-field justify-content-end">
+            <div class="d-flex flex-wrap gap-2">
+              <button class="stx-btn stx-btn--sm" id="snapCreateBtn"><i class="bi bi-camera"></i> 创建快照</button>
+              <button class="stx-btn stx-btn--sm stx-btn--outline" id="snapPurgeBtn" title="清理已删除快照遗留的产物文件">
+                <i class="bi bi-trash"></i> 清理产物</button>
+            </div>
+          </div>
+          <div class="fg-12 stx-hint">快照 = VDB 的时间点副本（含 sha256 对账）；「标准备份产物」由数据库自带工具生成，含表结构与一致性快照。</div>
         </div>
         <div class="table-responsive">
           <table class="stx-table stx-table--compact align-middle mb-0">
@@ -257,23 +273,27 @@
         <button type="button" class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="stx-modal-body">
-        <div class="d-flex align-items-end flex-wrap gap-2 mb-2">
-          <div>
-            <label class="stx-label small mb-0">快照名称</label>
-            <input class="stx-input stx-input--sm" id="vdbSnapName" style="width:180px" placeholder="留空自动命名">
+        <div class="form-grid mb-3">
+          <div class="fg-4 form-field">
+            <label class="stx-label">快照名称</label>
+            <input class="stx-input stx-input--sm" id="vdbSnapName" placeholder="留空自动命名">
           </div>
-          <div>
-            <label class="stx-label small mb-0">快照类型</label>
-            <select class="stx-select stx-select--sm" id="vdbSnapKind" style="width:230px">
+          <div class="fg-4 form-field">
+            <label class="stx-label">快照类型</label>
+            <select class="stx-select stx-select--sm" id="vdbSnapKind">
               <option value="auto">自动（优先标准备份产物）</option>
               <option value="native">标准备份产物（含 DDL）</option>
               <option value="logical">数据级快照（不含 DDL）</option>
             </select>
           </div>
-          <button class="stx-btn stx-btn--sm" id="vdbSnapCreate">
-            <i class="bi bi-camera me-1"></i>创建快照</button>
-          <button class="stx-btn stx-btn--sm stx-btn--outline ms-auto" id="vdbSnapRefresh">
-            <i class="bi bi-arrow-clockwise me-1"></i>刷新</button>
+          <div class="fg-4 form-field justify-content-end">
+            <div class="d-flex flex-wrap gap-2">
+              <button class="stx-btn stx-btn--sm" id="vdbSnapCreate">
+                <i class="bi bi-camera me-1"></i>创建快照</button>
+              <button class="stx-btn stx-btn--sm stx-btn--outline" id="vdbSnapRefresh">
+                <i class="bi bi-arrow-clockwise me-1"></i>刷新</button>
+            </div>
+          </div>
         </div>
         <div class="small text-muted mb-2">
           <i class="bi bi-info-circle"></i>

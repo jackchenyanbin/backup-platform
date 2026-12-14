@@ -18,6 +18,97 @@
       document.documentElement.setAttribute("data-theme", t);
     })();
   </script>
+  <script>
+    /* 多页签工作台引导（2026-12-14 页签化改造）：
+       - 顶层直访功能页 → 跳转到 /workspace 壳，把该页作为页签打开（深链参数
+         无损保留；?_standalone=1 保留传统独立整页模式，供调试/自动化使用）；
+       - iframe 内（window.top !== self）→ 隐藏侧栏与全局悬浮按钮（由壳统一
+         提供），站内链接点击交给父壳开页签；页签隐藏时暂停 setInterval
+         轮询（最多 50 个常驻 iframe，不能并发打接口）。 */
+    (function () {
+      var framed = false;
+      try { framed = window.top !== window.self; } catch (e) { framed = true; }
+      window.__AIDBM_INFRAME__ = framed;
+      if (!framed) {
+        var page = "{{ page|default('') }}";
+        if (page !== "workspace" && !/[?&]_standalone=1(&|$)/.test(location.search)) {
+          location.replace("/workspace#" + encodeURIComponent(
+            location.pathname + location.search + location.hash));
+        }
+        return;
+      }
+      document.documentElement.classList.add("aidbm-inframe");
+
+      /* ---- 页签隐藏时暂停 / 恢复周期定时器 ----
+         只包 setInterval（列表自动刷新/轮询）；链式 setTimeout 不动，
+         避免暂停后丢失续链导致任务进度条永久停更。 */
+      var _si = window.setInterval, _ci = window.clearInterval;
+      var reg = {}, seq = 1, paused = false;
+      window.setInterval = function (fn, ms) {
+        var args = Array.prototype.slice.call(arguments, 2);
+        var id = "tabt" + (seq++);
+        reg[id] = { fn: fn, ms: ms, args: args, real: null };
+        if (!paused) reg[id].real = _si.apply(window, [fn, ms].concat(args));
+        return id;
+      };
+      window.clearInterval = function (id) {
+        var r = reg[id];
+        if (r) { if (r.real !== null) _ci(r.real); delete reg[id]; }
+        else _ci(id);
+      };
+      function pauseTimers() {
+        paused = true;
+        Object.keys(reg).forEach(function (k) {
+          if (reg[k].real !== null) { _ci(reg[k].real); reg[k].real = null; }
+        });
+      }
+      function resumeTimers() {
+        paused = false;
+        Object.keys(reg).forEach(function (k) {
+          var r = reg[k];
+          if (r.real === null) r.real = _si.apply(window, [r.fn, r.ms].concat(r.args));
+        });
+      }
+      window.addEventListener("message", function (e) {
+        if (e.source !== window.parent || !e.data) return;
+        if (e.data.type === "aidbm-tab-vis") {
+          if (e.data.active) resumeTimers(); else pauseTimers();
+        } else if (e.data.type === "aidbm-theme") {
+          document.documentElement.setAttribute("data-theme",
+            e.data.theme === "dark" ? "dark" : "light");
+        }
+      });
+
+      /* ---- 帧内链接点击接管 ----
+         站内功能页链接 → 父壳开页签；退出登录 / 登录 / 组件部署（另一子应用）
+         → 顶层跳转，避免登录页/部署平台被嵌进页签。 */
+      document.addEventListener("click", function (e) {
+        if (e.defaultPrevented || e.button !== 0 ||
+            e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+        if (!a || a.hasAttribute("download")) return;
+        var href = a.getAttribute("href") || "";
+        if (!href || href.charAt(0) === "#" ||
+            /^(javascript|mailto|tel|blob|data):/i.test(href)) return;
+        var u;
+        try { u = new URL(a.href, location.href); } catch (err) { return; }
+        if (u.origin !== location.origin) return;
+        var p = u.pathname;
+        if (p === "/logout" || p === "/login" || p.indexOf("/deploy") === 0) {
+          e.preventDefault();
+          window.top.location.href = p + u.search + u.hash;
+          return;
+        }
+        if (p.indexOf("/api/") === 0 || p.indexOf("/static/") === 0 ||
+            p.indexOf("/brand/") === 0 || p === "/health" || p === "/workspace") return;
+        if (window.parent && window.parent.AIDBM_TABS) {
+          e.preventDefault();
+          window.parent.AIDBM_TABS.open(p + u.search + u.hash,
+                                        (a.textContent || "").trim());
+        }
+      }, true);
+    })();
+  </script>
   <style>
     html { background: #F8FAFC; }
     html[data-theme="dark"] { background: #0B1220; }
@@ -91,7 +182,8 @@
   <link href="/static/vendor/stx/components/table.css?v=2026120463" rel="stylesheet">
   <link href="/static/vendor/stx/components/modal.css?v=2026120463" rel="stylesheet">
   <link href="/static/vendor/stx/components/feedback.css?v=2026120463" rel="stylesheet">
-  <link href="/static/css/app.css?v=2026120470" rel="stylesheet">
+  <link href="/static/css/app.css?v=2026121408" rel="stylesheet">
+  {% block head_extra %}{% endblock %}
 </head>
 <body data-page="{{ page }}">
   <!-- 全类型显示名（数据库/容器/虚拟机/对象存储/NAS/LAN-Free/网络设备…）：
@@ -399,13 +491,13 @@
        否则依赖 BKP.META 的下拉会被填成空（见 app.py context_processor 注释） -->
   <script>window.__BKP_META__ = {{ bkp_meta | default({}) | tojson }};</script>
   <script src="/static/js/i18n.js?v=2026120482"></script>
-  <script src="/static/js/notifications.js?v=2026120463"></script>
+  <script src="/static/js/notifications.js?v=2026121401"></script>
   <!-- stx 行为层：零依赖，须早于 bkp-core/app.js（其中 STX.toast 会委托 BKP.toast） -->
   <script src="/static/vendor/stx/stx.js?v=2026120463"></script>
   <script src="/static/js/bkp-core.js?v=2026120463"></script>
   <script src="/static/js/pager.js?v=2026120463"></script>
   <script src="/static/js/precheck.js?v=2026120463"></script>
-  <script src="/static/js/app.js?v=2026120472"></script>
+  <script src="/static/js/app.js?v=2026121408"></script>
   {% if has_ai_agent %}<script src="/static/js/ai-agent.js?v=2026120463"></script>{% endif %}
   <script>
     // 按权限隐藏菜单（每个 <a class="nav-link" data-perm="..."> 命中则可见）

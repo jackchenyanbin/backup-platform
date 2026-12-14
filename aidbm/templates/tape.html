@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-header">
-  <h4 class="page-title"><i class="bi bi-cassette"></i> 磁带库与介质管理</h4>
-  <p class="text-muted mb-0">设备识别 → 机械手控制 → 介质轮换 → 写入目录与写后校验（D2T / 离线长期保存层）</p>
+<div class="toolbar">
+  <div>
+    <div class="page-title"><i class="bi bi-cassette"></i> 磁带库与介质管理</div>
+    <div class="page-sub">设备识别 → 机械手控制 → 介质轮换 → 写入目录与写后校验（D2T / 离线长期保存层）</div>
+  </div>
 </div>
 
-<div class="stx-alert stx-alert--info py-2 small">
+<div class="stx-alert stx-alert--info py-2 small mb-3">
   <b>容器接入</b>：真实带库需把宿主机设备用 <code>--device</code> 透传给容器（同时创建节点并放行设备 cgroup，
   单纯 <code>-v /dev:/dev</code> 不够），镜像需自带 <code>mt-st</code> / <code>mtx</code> / <code>lsscsi</code>。
   机械手 <code>mtx</code> 只作用于 <code>/dev/sgN</code>，建议用 <code>/dev/tape/by-id/...</code> 持久化命名避免重启后节点漂移。
@@ -13,7 +15,7 @@
 </div>
 
 <div id="tapeNotice" class="stx-alert d-none py-2 small"></div>
-<div class="row g-3 mb-3" id="tapeKpi"></div>
+<div class="row g-2 mb-3" id="tapeKpi"></div>
 
 <div class="row g-3">
   <div class="col-lg-6">
@@ -29,12 +31,14 @@
         <select class="stx-select stx-select--sm" id="tapeTargetSel" style="max-width:260px"></select>
         <button class="stx-btn stx-btn--outline stx-btn--sm" id="tapeRefreshLib"><i class="bi bi-arrow-clockwise"></i> 读取库存</button>
       </div>
-      <div class="row g-2 mb-2">
-        <div class="col-4"><input class="stx-input stx-input--sm" id="tapeSlot" type="number" min="0" placeholder="槽位"></div>
-        <div class="col-4"><input class="stx-input stx-input--sm" id="tapeDrive" type="number" min="0" value="0" placeholder="驱动器号"></div>
-        <div class="col-4 d-flex gap-1">
-          <button class="stx-btn stx-btn--sm" onclick="tapeChanger('load')">装载</button>
-          <button class="stx-btn stx-btn--sm stx-btn--outline" onclick="tapeChanger('unload')">卸载</button>
+      <div class="form-grid mb-2">
+        <div class="fg-4 form-field"><input class="stx-input stx-input--sm" id="tapeSlot" type="number" min="0" placeholder="槽位"></div>
+        <div class="fg-4 form-field"><input class="stx-input stx-input--sm" id="tapeDrive" type="number" min="0" value="0" placeholder="驱动器号"></div>
+        <div class="fg-4 form-field justify-content-end">
+          <div class="d-flex gap-1">
+            <button class="stx-btn stx-btn--sm" onclick="tapeChanger('load')">装载</button>
+            <button class="stx-btn stx-btn--sm stx-btn--outline" onclick="tapeChanger('unload')">卸载</button>
+          </div>
         </div>
       </div>
       <div class="table-responsive" style="max-height:300px;overflow:auto">
@@ -78,5 +82,5 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/tape.js?v=2026120451"></script>
+<script src="/static/js/tape.js?v=2026121407"></script>
 {% endblock %}

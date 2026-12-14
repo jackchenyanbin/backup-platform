@@ -11,8 +11,8 @@
       : n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : n + " B";
   };
   const STATE = {
-    in_library: ["在库", "bg-success"], in_drive: ["驱动器中", "bg-primary"],
-    offsite: ["离线保管", "bg-warning"], retired: ["已退役", "bg-secondary"],
+    in_library: ["在库", "stx-badge--success"], in_drive: ["驱动器中", "stx-badge--primary"],
+    offsite: ["离线保管", "stx-badge--warning"], retired: ["已退役", "stx-badge--neutral"],
   };
 
   function notice(msg, ok) {
@@ -44,10 +44,10 @@
       ["累计写入", fmt(s.bytes_written), "按写入目录统计"],
     ];
     $("tapeKpi").innerHTML = cards.map(([a, b, c]) => `
-      <div class="col-6 col-md-4 col-xl-2"><div class="page-card h-100">
-        <div class="small text-muted">${esc(a)}</div>
-        <div class="mt-1" style="font-size:1.4rem;font-weight:700">${esc(b)}</div>
-        <div class="small text-muted">${esc(c)}</div>
+      <div class="col-6 col-md-4 col-xl-2"><div class="stx-stat">
+        <div class="stx-stat-label">${esc(a)}</div>
+        <div class="stx-stat-value">${esc(b)}</div>
+        <div class="stx-stat-meta">${esc(c)}</div>
       </div></div>`).join("");
   }
 
@@ -55,7 +55,7 @@
     const tools = d.tools || {};
     const need = ["mt", "mtx", "lsscsi", "tar"];
     const toolHtml = need.map(k =>
-      `<span class="stx-badge ${tools[k] && tools[k].available ?"bg-success" : "bg-secondary"} me-1">${k}</span>`).join("")
+      `<span class="stx-badge ${tools[k] && tools[k].available ?"stx-badge--success" : "stx-badge--neutral"} me-1">${k}</span>`).join("")
       + (tools.mbuffer && tools.mbuffer.available
         ? '<span class="stx-badge stx-badge--success-outline me-1">mbuffer(缓冲可选)</span>' : "");
     const devRows = (d.drives || []).map(x =>
@@ -71,7 +71,7 @@
         <thead><tr><th>类型</th><th>节点</th><th>识别信息</th><th>通用节点</th></tr></thead>
         <tbody>${devRows.join("")}</tbody></table></div>`
         : '<div class="stx-alert stx-alert--warning py-2">未发现磁带机 / 机械手设备节点（无硬件时可用目录模拟目标演练）。</div>'}
-      <div class="mb-1"><span class="stx-badge ${rt.ready ?"bg-success" : "bg-warning"}">${rt.ready ? "接入就绪" : "接入未就绪"}</span></div>
+      <div class="mb-1"><span class="stx-badge ${rt.ready ?"stx-badge--success" : "stx-badge--warning"}">${rt.ready ? "接入就绪" : "接入未就绪"}</span></div>
       <ul class="mb-0 small text-muted">${(rt.hints || []).map(h => `<li>${esc(h)}</li>`).join("")}</ul>
       ${d.lsscsi_note ? `<div class="small text-muted mt-1">${esc(d.lsscsi_note)}</div>` : ""}`;
     $("tapeRunArgs").innerHTML = rt.docker_run_args
@@ -95,14 +95,14 @@
     if (!lib) return;
     $("tapeDrives").innerHTML = lib.drives.length ? lib.drives.map(d => `
       <tr><td>${d.drive}</td>
-        <td><span class="stx-badge ${d.state ==="full" ? "bg-primary" : "bg-secondary"}">${d.state === "full" ? "已装带" : "空"}</span></td>
+        <td><span class="stx-badge ${d.state ==="full" ? "stx-badge--primary" : "stx-badge--neutral"}">${d.state === "full" ? "已装带" : "空"}</span></td>
         <td>${d.loaded_slot == null ? "-" : d.loaded_slot}</td><td>${esc(d.barcode || "-")}</td></tr>`).join("")
       : '<tr><td colspan="4" class="text-muted">无驱动器信息</td></tr>';
     const slots = lib.slots.map(s => ({ ...s, kind: "槽位" }))
       .concat(lib.import_export.map(s => ({ ...s, kind: "I/E 口" })));
     $("tapeSlots").innerHTML = slots.length ? slots.map(s => `
       <tr><td>${s.slot}</td>
-        <td><span class="stx-badge ${s.state ==="full" ? "bg-success" : "bg-secondary"}">${s.state === "full" ? "有介质" : "空"}</span></td>
+        <td><span class="stx-badge ${s.state ==="full" ? "stx-badge--success" : "stx-badge--neutral"}">${s.state === "full" ? "有介质" : "空"}</span></td>
         <td>${esc(s.barcode || "-")}</td><td>${esc(s.kind)}</td></tr>`).join("")
       : '<tr><td colspan="4" class="text-muted">无槽位信息</td></tr>';
   }
@@ -144,7 +144,7 @@
       const d = await api("GET", "/api/tape/media");
       const rows = d.items || [];
       $("tapeMedia").innerHTML = rows.length ? rows.map(m => {
-        const st = STATE[m.state] || [m.state, "bg-secondary"];
+        const st = STATE[m.state] || [m.state, "stx-badge--neutral"];
         return `<tr><td>${esc(m.barcode || "-")}</td><td>${m.slot == null ? "-" : m.slot}</td>
           <td><span class="stx-badge ${st[1]}">${esc(st[0])}</span>
             ${m.worm ? '<span class="stx-badge stx-badge--outline ms-1">WORM</span>' : ""}
@@ -181,7 +181,7 @@
         <tr><td class="small text-truncate" style="max-width:200px" title="${esc(j.object_key)}">${esc(j.object_key)}</td>
           <td>${fmt(j.size_bytes)}</td>
           <td><code class="small">${esc((j.checksum || "").slice(0, 10))}</code></td>
-          <td><span class="stx-badge ${j.status ==="success" ? "bg-success" : j.status === "failed" ? "bg-danger" : "bg-secondary"}">${esc(j.status)}</span>
+          <td><span class="stx-badge ${j.status ==="success" ? "stx-badge--success" : j.status === "failed" ? "stx-badge--danger" : "stx-badge--neutral"}">${esc(j.status)}</span>
             ${j.verified ? '<span class="stx-badge stx-badge--outline ms-1">已校验</span>' : ""}</td>
           <td><button class="stx-btn stx-btn--sm stx-btn--outline" data-key="${esc(j.object_key)}" onclick="tapeVerify(this.dataset.key)">校验</button></td>
         </tr>`).join("") : '<tr><td colspan="5" class="text-muted">暂无写入作业</td></tr>';

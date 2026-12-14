@@ -1,11 +1,11 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>组件部署平台</title>
 <link rel="icon" href="/deploy/favicon.ico">
-<link rel="stylesheet" href="/deploy/static/css/style.css?v=3.13.0">
+<link rel="stylesheet" href="/deploy/static/css/style.css?v=3.14.1">
 <script src="/deploy/static/vendor/vue.global.prod.js?v=3.13.0"></script>
 </head>
 <body>
@@ -19,9 +19,9 @@
       </div>
     </div>
     <nav>
-      <a v-for="p in pages" :key="p.key" :class="{active: page===p.key}" @click="page=p.key">
+      <a v-for="p in pages" :key="p.key" :class="{active: baseView===p.key}" @click="openView(p.key)">
         <span class="nav-ico" v-html="p.icon"></span>{{ p.name }}
-        <span v-if="p.key==='progress' && task.status==='running'" class="dot-run"></span>
+        <span v-if="p.key==='progress' && runningId" class="dot-run"></span>
       </a>
       <a href="/" title="返回备份灾备平台（AIDBM）">
         <span class="nav-ico">&#9729;</span>备份灾备
@@ -36,8 +36,37 @@
   </aside>
 
   <main class="main">
-    <!-- ============ 部署向导 ============ -->
-    <section v-if="page==='wizard'">
+    <!-- ============ 多页签条（与备份灾备平台共用上限/操作规则） ============ -->
+    <div class="tabbar" id="tabBar">
+      <div class="tabbar-scroll" id="tabScroll" role="tablist" aria-label="页签"></div>
+      <div class="tabbar-tools">
+        <span class="tab-count" id="tabCount"></span>
+        <button type="button" class="tab-tool-btn" id="tabRefreshBtn" title="刷新当前页签" aria-label="刷新当前页签">⟳</button>
+        <div class="tabbar-menu-wrap">
+          <button type="button" class="tab-tool-btn" id="tabMenuBtn" title="页签操作" aria-label="页签操作" aria-haspopup="true">▾</button>
+          <div class="tab-menu" id="tabMenu" role="menu">
+            <button type="button" class="tab-menu-item" data-act="refresh"><i class="mi">⟳</i><span>刷新当前页签</span></button>
+            <button type="button" class="tab-menu-item" data-act="close"><i class="mi">×</i><span>关闭当前页签</span></button>
+            <button type="button" class="tab-menu-item" data-act="left"><i class="mi">←</i><span>关闭左侧页签</span></button>
+            <button type="button" class="tab-menu-item" data-act="right"><i class="mi">→</i><span>关闭右侧页签</span></button>
+            <button type="button" class="tab-menu-item" data-act="others"><i class="mi">–</i><span>关闭其他页签</span></button>
+            <button type="button" class="tab-menu-item" data-act="all"><i class="mi">⤫</i><span>关闭所有页签</span></button>
+            <div class="tab-menu-sep"></div>
+            <div class="tab-max-row" id="tabMaxRow">
+              <span>页签上限</span>
+              <input type="number" id="tabMaxInput" min="2" max="50" step="1" aria-label="页签上限">
+              <button type="button" class="tab-max-save" id="tabMaxSave">保存</button>
+            </div>
+            <div class="tab-max-hint">可设 2–50，全局最大 50；与备份灾备平台共用；超限自动关闭最久未用页签</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- 页签右键上下文菜单（JS 动态填充并定位） -->
+    <div class="tab-ctx" id="tabCtx" role="menu"></div>
+
+    <!-- ============ 部署向导（v-show 保活：切页签不丢表单状态） ============ -->
+    <section v-show="activeKey==='wizard'">
       <h1>部署向导</h1>
       <div class="wizard-head">
         <div class="steps">
@@ -158,17 +187,19 @@
           <h2>离线包</h2>
           <div class="form-grid">
             <label class="wide">{{ offlineField.label }}
-              <input v-model.trim="wizard.params[offlineField.key]" :placeholder="offlineField.placeholder||''"
-                     :class="{invalid: wizard.params._miss && wizard.params._miss[offlineField.key]}"
-                     @input="clearMiss(offlineField.key)">
+              <span class="file-row bundle-row">
+                <select :value="bundlePickValue" :disabled="!pickBundles.length"
+                        title="选择当前组件已制作的离线包" @change="pickBundle($event.target.value)">
+                  <option value="" disabled>{{ pickBundles.length ? '选择已制作的离线包…' : '暂无本组件已制作的离线包' }}</option>
+                  <option v-for="b in pickBundles" :key="b.path" :value="b.path">{{ b.name }}（{{ b.size_mb }}MB）</option>
+                </select>
+                <input v-model.trim="wizard.params[offlineField.key]" :placeholder="offlineField.placeholder||''"
+                       :class="{invalid: wizard.params._miss && wizard.params._miss[offlineField.key]}"
+                       @input="clearMiss(offlineField.key)">
+                <button class="mini" @click="openPicker(wizard.params, offlineField.key)">选择文件</button>
+              </span>
               <small v-if="offlineField.hint" class="hint">{{ offlineField.hint }}</small>
             </label>
-          </div>
-          <div v-if="pickBundles.length" class="bundle-pick">
-            <span>已制作的离线包：</span>
-            <a v-for="b in pickBundles" :key="b.path" @click="wizard.params[offlineField.key]=b.path">
-              {{ b.name }} ({{ b.size_mb }}MB)
-            </a>
           </div>
           <p class="hint">没有离线包？到「离线包制作」页生成（控制端需可联网，另需一台同 OS 辅助机收集 RPM）。</p>
         </template>
@@ -253,53 +284,14 @@
       </div>
     </section>
 
-    <!-- ============ 任务进度 ============ -->
-    <section v-if="page==='progress'">
-      <h1>任务进度 <small v-if="task.id">{{ task.title }}</small></h1>
-      <div v-if="!task.id" class="card empty">
-        暂无任务。从「部署向导」发起部署，或在「历史任务」中查看过往任务。
-      </div>
-      <template v-else>
-        <div class="card">
-          <div class="progress-head">
-            <span :class="['status-badge', task.status]">{{ statusText(task.status) }}</span>
-            <span class="stage-label">{{ task.stageLabel || '准备中' }}</span>
-            <span class="percent">{{ task.percent }}%</span>
-            <button v-if="task.status==='running'" class="mini danger" @click="cancelTask">取消任务</button>
-          </div>
-          <div class="bar"><div class="bar-in" :class="{fail: task.status==='failed'||task.status==='cancelled'}"
-               :style="{width: task.percent+'%'}"></div></div>
-          <div class="host-chips">
-            <span v-for="(s,h) in task.hosts" :key="h" :class="['chip','host-'+s.status]">
-              {{ h }} · {{ hostStatusText(s.status) }}<em v-if="s.detail">（{{ s.detail }}）</em>
-            </span>
-          </div>
-          <p v-if="task.error" class="err-text">{{ task.error }}</p>
-          <p v-if="task.bundle" class="ok-text">离线包已生成：{{ task.bundle }}</p>
-        </div>
-        <div class="card log-card">
-          <div class="log-head">
-            <b>执行日志</b>
-            <label class="autoscroll"><input type="checkbox" v-model="autoScroll"> 自动滚动</label>
-            <button class="mini" @click="task.logs=[]">清屏</button>
-          </div>
-          <div class="log-box" ref="logBox">
-            <div v-if="logInfo.total" class="log-earlier">
-              <button v-if="logInfo.hasEarlier" class="mini" :disabled="logInfo.loading" @click="loadEarlier">
-                {{ logInfo.loading ? '加载中…' : '加载更早日志' }}
-              </button>
-              <span class="hint">已加载 {{ task.logs.length }} 条日志 / 共 {{ logInfo.total }} 条事件</span>
-            </div>
-            <div v-for="(l,i) in task.logs" :key="i" :class="['log-line', l.level]">
-              <span class="log-ts">{{ l.ts }}</span>{{ l.message }}
-            </div>
-          </div>
-        </div>
-      </template>
+    <!-- ============ 任务进度（每个任务一个保活页签，组件自管 WS/日志） ============ -->
+    <section v-for="pk in progressKeys" :key="pk" v-show="activeKey===pk">
+      <progress-view :task-id="pk.slice(9)" :active="activeKey===pk"
+                     @title="t=>renameTab(pk,t)" @done="onTaskDone"></progress-view>
     </section>
 
     <!-- ============ 集群状态 ============ -->
-    <section v-if="page==='status'">
+    <section v-show="activeKey==='status'">
       <h1>集群状态 <button class="mini" @click="loadDeployTasks(1)">刷新</button></h1>
       <div class="card">
         <div class="table-wrap">
@@ -402,7 +394,7 @@
     </section>
 
     <!-- ============ 卸载清理 ============ -->
-    <section v-if="page==='teardown'">
+    <section v-show="activeKey==='teardown'">
       <h1>卸载清理</h1>
       <div class="card">
         <h2>方式一：按历史任务卸载 <button class="mini" @click="loadDeployTasks(1)">刷新</button></h2>
@@ -457,7 +449,7 @@
     </section>
 
     <!-- ============ 历史任务 ============ -->
-    <section v-if="page==='history'">
+    <section v-show="activeKey==='history'">
       <h1>历史任务 <button class="mini" @click="loadHistory">刷新</button></h1>
       <div class="card">
         <div class="table-wrap">
@@ -491,7 +483,7 @@
     </section>
 
     <!-- ============ 离线包制作 ============ -->
-    <section v-if="page==='bundle'">
+    <section v-show="activeKey==='bundle'">
       <h1>离线包制作</h1>
       <div class="card">
         <h2>保存位置</h2>
@@ -596,6 +588,9 @@
     </div>
   </main>
 </div>
-<script src="/deploy/static/app.js?v=3.13.0"></script>
+<script src="/deploy/static/app.js?v=3.14.2"></script>
+<!-- 页签共享内核与备份灾备平台同源同份（合并模式 Flask /static 提供） -->
+<script src="/static/js/tabs-core.js?v=2026121401"></script>
+<script src="/deploy/static/tabs.js?v=3.14.0"></script>
 </body>
 </html>

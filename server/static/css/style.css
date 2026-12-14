@@ -117,8 +117,9 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .kv td { padding: 9px 6px; border-bottom: 1px solid var(--line); }
 .kv td:first-child { color: var(--muted); width: 140px; }
 .chip { display: inline-block; background: #eef2f7; border-radius: 6px; padding: 4px 10px; font-size: 12.5px; margin: 2px 6px 2px 0; }
-.bundle-pick { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
-.bundle-pick a { color: var(--blue); cursor: pointer; margin-right: 14px; text-decoration: underline; }
+/* 向导离线包行：台账下拉 + 路径输入 + 选择文件；下拉定宽不挤占输入框 */
+.bundle-row select { flex: 0 1 430px; width: auto; min-width: 200px; }
+.bundle-row input { min-width: 0; }
 
 /* ---------- 进度 ---------- */
 .progress-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
@@ -201,3 +202,45 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .pager select { width: auto; padding: 3px 6px; font-size: 12px; border-radius: 6px; }
 .log-earlier { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-bottom: 1px dashed #26324a; margin-bottom: 4px; }
 .log-earlier .hint { color: #9fb0c8; margin: 0; }
+/* ---------- 多页签条（与备份灾备平台共用页签规则，模型见 tabs-core.js） ---------- */
+.tabbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: stretch; gap: 8px;
+  margin: -26px -32px 18px; padding: 10px 32px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.tabbar-scroll { display: flex; align-items: flex-end; gap: 4px; flex: 1; min-width: 0;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.tab-item { display: flex; align-items: center; gap: 6px; padding: 7px 10px; max-width: 180px;
+  border: 1px solid var(--line); border-bottom: none; border-radius: 8px 8px 0 0;
+  background: var(--card); color: var(--muted); font-size: 12.5px; cursor: pointer;
+  white-space: nowrap; user-select: none; }
+.tab-item .tab-label { overflow: hidden; text-overflow: ellipsis; }
+.tab-item.active { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+.tab-item .tab-ico { font-style: normal; }
+.tab-item .tab-close { border: none; background: transparent; color: inherit; cursor: pointer;
+  width: 16px; height: 16px; line-height: 1; border-radius: 4px; font-size: 13px; padding: 0; }
+.tab-item .tab-close:hover { background: rgba(220,38,38,.15); color: var(--err); }
+.tab-item.active .tab-close:hover { background: rgba(255,255,255,.22); color: #fff; }
+.tabbar-tools { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; }
+.tab-count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tab-tool-btn { width: 28px; height: 28px; border: 1px solid var(--line); background: var(--card);
+  border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 14px; line-height: 1; }
+.tab-tool-btn:hover { color: var(--blue); border-color: var(--blue); }
+.tabbar-menu-wrap { position: relative; }
+.tab-menu { display: none; position: absolute; right: 0; top: 32px; z-index: 60; min-width: 200px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15,23,42,.12); padding: 6px; }
+.tab-menu.show { display: block; }
+.tab-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px;
+  border: none; background: transparent; border-radius: 6px; font-size: 12.5px;
+  color: var(--text); cursor: pointer; text-align: left; }
+.tab-menu-item:hover:not(:disabled) { background: var(--bg); color: var(--blue); }
+.tab-menu-item:disabled { color: #b6c2d2; cursor: not-allowed; }
+.tab-menu-item .mi { width: 14px; text-align: center; font-style: normal; }
+.tab-menu-sep { height: 1px; background: var(--line); margin: 5px 4px; }
+.tab-max-row { display: flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12.5px; color: var(--text); }
+.tab-max-row input { width: 64px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+.tab-max-save { border: 1px solid var(--blue); color: var(--blue); background: transparent;
+  border-radius: 6px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.tab-max-save:hover { background: var(--blue); color: #fff; }
+.tab-max-hint { padding: 2px 10px 6px; font-size: 11.5px; color: var(--muted); }
+.tab-ctx { display: none; position: fixed; z-index: 2000; min-width: 170px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(15,23,42,.16); padding: 6px; }
+.tab-ctx.show { display: block; }

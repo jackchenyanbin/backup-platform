@@ -1,5 +1,12 @@
 /* 组件部署平台前端逻辑：向导(schema 驱动) / 进度(WS) / 状态 / 卸载 / 历史 / 离线包 */
-const { createApp, ref, reactive, computed, watch, nextTick, onMounted } = Vue;
+const { createApp, ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } = Vue;
+
+// 进度/历史/状态共用的状态文案（进度页签组件与主模板共享）
+const statusText = (s) => ({ running: "执行中", success: "成功", failed: "失败", cancelled: "已取消" }[s] || s);
+const hostStatusText = (s) => ({ pending: "等待", running: "执行中", ok: "完成", failed: "失败" }[s] || s);
+const kindText = (k) => ({ deploy: "部署", teardown: "卸载", bundle: "离线包" }[k] || k);
+// 进度页签组件实例注册表：页签适配层刷新的入口（taskId → {refresh}）
+const PROGRESS_VIEWS = {};
 
 async function api(path, method = "GET", body = null) {
   const opt = { method, headers: { "Content-Type": "application/json" } };
@@ -13,7 +20,22 @@ async function api(path, method = "GET", body = null) {
 
 const app = createApp({
   setup() {
-    const page = ref("wizard");
+    // 多页签：模型由共享内核 tabs-core.js 提供（适配层 tabs.js），
+    // 这里只保留响应式渲染态：已开列表 + 激活键（v-show 保活，切页签不丢状态）
+    const openedKeys = ref(["wizard"]);
+    const activeKey = ref("wizard");
+    const baseView = computed(() => activeKey.value.split(":")[0]);
+    const progressKeys = computed(() => openedKeys.value.filter(k => k.indexOf("progress:") === 0));
+    function openView(key) {
+      if (window.DEPLOY_TABS) window.DEPLOY_TABS.open(key);
+      else {   // 内核缺失降级：经典单页切换
+        if (!openedKeys.value.includes(key)) openedKeys.value.push(key);
+        activeKey.value = key;
+      }
+    }
+    const openTask = (id) => openView("progress:" + id);
+    function onTaskDone(kind) { refreshRunning(); if (kind === "bundle") loadBundles(); }
+    function renameTab(key, title) { if (window.DEPLOY_TABS) window.DEPLOY_TABS.rename(key, title); }
     const meta = reactive({ version: "3.3.1", stage_weights: {}, components: [] });
     const runningId = ref(null);
     const submitting = ref(false);
@@ -189,6 +211,8 @@ const app = createApp({
       // 步骤栏点击跳转：回退自由；前进逐级校验，不满足则落在对应步骤并红框提示
       if (n === wizard.step) return;
       wizard.error = "";
+      // 进入参数步刷新向导下拉源：与台账表分页解耦
+      if (n === 3) loadWizardBundles();
       if (n > wizard.step) {
         if (n >= 3) {
           const err = validHosts(wizard.hosts, hostRole);
@@ -262,124 +286,6 @@ const app = createApp({
       else loadConfPreview();
     });
 
-    // ---------------- 任务进度 ----------------
-    const task = reactive({
-      id: "", title: "", kind: "", status: "running", percent: 0, stageLabel: "",
-      hosts: {}, logs: [], error: "", bundle: "",
-    });
-    const logInfo = reactive({ total: 0, hasEarlier: false, loading: false });
-    const autoScroll = ref(true);
-    const logBox = ref(null);
-    let ws = null, wsRetry = null, lastSeq = 0, suppressScroll = false;
-
-    const statusText = (s) => ({ running: "执行中", success: "成功", failed: "失败", cancelled: "已取消" }[s] || s);
-    const hostStatusText = (s) => ({ pending: "等待", running: "执行中", ok: "完成", failed: "失败" }[s] || s);
-    const kindText = (k) => ({ deploy: "部署", teardown: "卸载", bundle: "离线包" }[k] || k);
-
-    function applyEvent(ev) {
-      if (ev.type === "log") {
-        task.logs.push({ ts: ev.ts, message: ev.message, level: ev.level || "info", seq: ev.seq || 0 });
-        if (task.logs.length > 5000) task.logs.splice(0, task.logs.length - 5000);
-      } else if (ev.type === "stage") {
-        task.stageLabel = ev.label;
-        if (typeof ev.percent === "number") task.percent = Math.max(task.percent, ev.percent);
-      } else if (ev.type === "host_status") {
-        task.hosts[ev.host] = { status: ev.status, detail: ev.detail || "" };
-      } else if (ev.type === "done") {
-        task.status = ev.success ? "success" : (ev.cancelled ? "cancelled" : "failed");
-        task.error = ev.error || "";
-        task.bundle = ev.bundle || "";
-        if (ev.success) task.percent = 100;
-        if (task.kind === "bundle") loadBundles();
-        refreshRunning();
-      }
-      lastSeq = Math.max(lastSeq, ev.seq || 0);
-    }
-
-    function closeWS() {
-      if (wsRetry) { clearTimeout(wsRetry); wsRetry = null; }
-      if (ws) { ws.onclose = null; ws.close(); ws = null; }
-    }
-    function connectWS(id) {
-      closeWS();
-      const proto = location.protocol === "https:" ? "wss" : "ws";
-      ws = new WebSocket(`${proto}://${location.host}/deploy/ws/tasks/${id}?after=${lastSeq}`);
-      ws.onmessage = (m) => { try { applyEvent(JSON.parse(m.data)); } catch (e) { /* ignore */ } };
-      ws.onclose = (ev) => {
-        if (ev.code === 4401) { location.href = "/login?next=/deploy/"; return; }
-        if (task.id === id && task.status === "running") {
-          wsRetry = setTimeout(async () => {
-            // 断线期间的事件用 REST 分批补齐后再重连
-            try {
-              while (true) {
-                const r = await api(`/api/tasks/${id}/events?after=${lastSeq}&limit=500`);
-                r.events.forEach(applyEvent);
-                if (!r.has_more || !r.events.length) break;
-              }
-              const rec = await api(`/api/tasks/${id}`);
-              if (rec.status !== "running" && task.status === "running") task.status = rec.status;
-            } catch (e) { /* ignore */ }
-            if (task.id === id) connectWS(id);
-          }, 2000);
-        }
-      };
-    }
-
-    async function openTask(id) {
-      closeWS();
-      page.value = "progress";
-      Object.assign(task, {
-        id, title: "", kind: "", status: "running", percent: 0, stageLabel: "",
-        hosts: {}, logs: [], error: "", bundle: "",
-      });
-      lastSeq = 0;
-      Object.assign(logInfo, { total: 0, hasEarlier: false, loading: false });
-      try {
-        const rec = await api(`/api/tasks/${id}`);
-        task.title = rec.title; task.kind = rec.kind;
-        // 只拉最新一批日志，更早的按需向前翻页
-        const r = await api(`/api/tasks/${id}/events?after=0&limit=300`);
-        r.events.forEach(applyEvent);
-        logInfo.total = r.total; logInfo.hasEarlier = r.has_earlier;
-        if (rec.status !== "running") task.status = rec.status;
-        // tail 截断时开头的 stage 事件可能不在首批里：已结束任务按状态补阶段文案
-        if (rec.status !== "running" && !task.stageLabel)
-          task.stageLabel = { success: "已完成", failed: "执行失败", cancelled: "已取消" }[rec.status] || "";
-        if (rec.status === "running") connectWS(id);
-        else if (rec.status === "success") task.percent = 100;
-        if (rec.error && !task.error) task.error = rec.error;
-      } catch (e) { task.error = e.message; task.status = "failed"; }
-    }
-
-    async function cancelTask() {
-      if (!confirm("确认取消当前任务？已执行的步骤不会自动回滚。")) return;
-      try { await api(`/api/tasks/${task.id}/cancel`, "POST"); } catch (e) { alert(e.message); }
-    }
-
-    async function loadEarlier() {
-      const first = task.logs.find(l => l.seq);
-      if (!first || logInfo.loading) return;
-      logInfo.loading = true;
-      try {
-        const r = await api(`/api/tasks/${task.id}/events?before=${first.seq}&limit=300`);
-        // 只回填日志行，不重放 stage/host 事件（避免回退当前进度状态）
-        const older = r.events.filter(e => e.type === "log")
-          .map(e => ({ ts: e.ts, message: e.message, level: e.level || "info", seq: e.seq || 0 }));
-        suppressScroll = true;
-        task.logs.unshift(...older);
-        logInfo.hasEarlier = r.has_earlier;
-      } catch (e) { /* ignore */ }
-      logInfo.loading = false;
-    }
-
-    watch(() => task.logs.length, () => {
-      if (suppressScroll) { suppressScroll = false; return; }
-      if (autoScroll.value) nextTick(() => {
-        const el = logBox.value;
-        if (el) el.scrollTop = el.scrollHeight;
-      });
-    });
-
     // ---------------- 历史 / 状态 / 卸载（列表均分页，每页条数可调） ----------------
     const histSize = ref(20), depSize = ref(20), bundleSize = ref(20);
     const history = ref([]);
@@ -420,7 +326,7 @@ const app = createApp({
     }
     function quickStatus(id, title) {
       statusTaskId.value = id; statusTitle.value = title || "";
-      page.value = "status"; loadStatus();
+      openView("status"); loadStatus();
       // 结果区在任务表格下方（首屏外），自动滚动过去避免点击后看似无反应
       nextTick(() => {
         const el = document.getElementById("status-result");
@@ -513,9 +419,31 @@ const app = createApp({
       } catch (e) { bundleDir.error = e.message; }
       bundleDir.saving = false;
     }
-    // 向导快捷选择：只列当前组件且文件存在的包，防跨组件误选
-    const pickBundles = computed(() => bundles.value.filter(
-      b => (!b.component || b.component === wizard.component) && b.exists !== false));
+    // 向导下拉独立数据源：component 过滤 + 首页全量（服务端上限 100），
+    // 不与「离线包制作」页台账表共用 bundles/bundlePage，避免翻页状态被重置或下拉被当页截断
+    const wizardBundles = ref([]);
+    async function loadWizardBundles() {
+      try {
+        const r = await api(`/api/bundles?page=1&page_size=100&component=${wizard.component}`);
+        wizardBundles.value = r.bundles;
+      } catch (e) { /* ignore */ }
+    }
+    // 只列当前组件且文件存在的包，防跨组件误选（兼防切换组件后旧响应闪显）；
+    // 归属不明的历史包（component 空）不进任何组件下拉，仍可用「选择文件」挑中
+    const pickBundles = computed(() => wizardBundles.value.filter(
+      b => b.component === wizard.component && b.exists !== false));
+    // 下拉回显：当前路径命中台账包则选中该项；手填/文件选择的路径停在占位项
+    const bundlePickValue = computed(() => {
+      const f = offlineField.value;
+      const cur = f ? wizard.params[f.key] : "";
+      return pickBundles.value.some(b => b.path === cur) ? cur : "";
+    });
+    function pickBundle(path) {
+      const f = offlineField.value;
+      if (!f || !path) return;
+      wizard.params[f.key] = path;
+      clearMiss(f.key);
+    }
 
     // ---------------- 文件选择器（控制端本地目录浏览） ----------------
     const picker = reactive({
@@ -539,37 +467,60 @@ const app = createApp({
     }
     function pickFile(path) {
       picker.obj[picker.key] = path;
+      // 程序化赋值不触发 input 的 @input：必填红框在此补消（仅 wizard.params 等带 _miss 的对象生效）
+      if (picker.obj._miss) picker.obj._miss[picker.key] = false;
       picker.show = false;
     }
 
     // ---------------- 初始化 ----------------
-    watch(page, (p) => {
+    watch(baseView, (p) => {
       if (p === "history") loadHistory(1);
       if (["status", "teardown"].includes(p)) { loadHistory(1); loadDeployTasks(1); }
-      if (["bundle", "wizard"].includes(p)) loadBundles(1);
-      if (p === "bundle") loadBundleDir();
+      if (p === "bundle") { loadBundles(1); loadBundleDir(); }
+      if (p === "wizard") loadWizardBundles();
     });
     onMounted(async () => {
       try { Object.assign(meta, await api("/api/meta")); } catch (e) { /* ignore */ }
       resetParams(); resetBundleForm();
-      loadHistory(); loadBundles(); loadBundleDir();
+      loadHistory(); loadBundles(); loadBundleDir(); loadWizardBundles();
       setInterval(refreshRunning, 5000);
     });
 
+    // 页签适配层钩子：内核 render/refresh 回调 Vue 响应式态与各视图加载器
+    window.DEPLOY_TAB_HOOKS = {
+      setOpened: (keys) => { openedKeys.value = keys; },
+      setActive: (key) => { activeKey.value = key; },
+      title: (key) => {
+        const p = pages.find(x => x.key === key.split(":")[0]);
+        return p ? p.name : key;
+      },
+      refresh: (key) => {
+        const b = key.split(":")[0];
+        if (b === "progress") { const v = PROGRESS_VIEWS[key.slice(9)]; if (v) v.refresh(); return; }
+        if (b === "history") loadHistory(1);
+        else if (b === "status") { loadDeployTasks(1); if (statusTaskId.value) loadStatus(); }
+        else if (b === "teardown") { loadHistory(1); loadDeployTasks(1); }
+        else if (b === "bundle") { loadBundles(1); loadBundleDir(); }
+        else if (b === "wizard") { loadWizardBundles(); if (wizard.step >= 3) loadConfPreview(); }
+      },
+    };
+
     return {
-      page, pages, meta, runningId, submitting, modeCards, compName,
+      activeKey, baseView, openedKeys, progressKeys, openView, openTask, onTaskDone, renameTab,
+      pages, meta, runningId, submitting, modeCards, compName,
       wizard, curSpec, curMode, modeHint, hostRole, modeName, newHost, addHost,
       canAddHost, addLabel, canRemove, paramFields, packageFields, packageField, offlineField,
       summaryFields, clearMiss, testConn, gotoStep, submitDeploy,
       dbTesting, dbTestResult, testDbConn,
       conf, loadConfPreview, isConfEdited, confEditedCount, restoreConf, refreshConf,
-      task, autoScroll, logBox, logInfo, loadEarlier, statusText, hostStatusText, kindText, openTask, cancelTask,
+      statusText, hostStatusText, kindText,
       history, histPage, histTotal, loadHistory, histSize, depSize, bundleSize,
       deployTasks, depPage, depTotal, loadDeployTasks,
       statusTaskId, statusTitle, statusData, statusLoading, isPgStatus, loadStatus, quickStatus,
       tdComponent, tdHosts, teardownManual, quickTeardown, redeploy,
       bundles, bundlePage, bundleTotal, bundleComponent, bundleForm, bundleHelper, bundleSpecs, bundleFields,
       bundleError, submitBundle, loadBundles, bundleDir, loadBundleDir, saveBundleDir, pickBundles,
+      bundlePickValue, pickBundle,
       picker, loadFs, openPicker, pickFile,
     };
   },
@@ -608,6 +559,174 @@ app.component("pwd-input", {
         </svg>
       </button>
     </span>`,
+});
+
+// 任务进度视图：每个页签一个实例（v-show 保活），自管状态/WS/日志翻页；
+// 页签关闭组件卸载即断 WS；刷新 = 重拉任务与最新日志（重部署/取消等入口不变）
+app.component("progress-view", {
+  props: { taskId: { type: String, required: true }, active: Boolean },
+  emits: ["title", "done"],
+  setup(props, { emit }) {
+    const task = reactive({
+      id: props.taskId, title: "", kind: "", status: "running", percent: 0, stageLabel: "",
+      hosts: {}, logs: [], error: "", bundle: "",
+    });
+    const logInfo = reactive({ total: 0, hasEarlier: false, loading: false });
+    const autoScroll = ref(true);
+    const logBox = ref(null);
+    let ws = null, wsRetry = null, lastSeq = 0, suppressScroll = false;
+
+    function applyEvent(ev) {
+      if (ev.type === "log") {
+        task.logs.push({ ts: ev.ts, message: ev.message, level: ev.level || "info", seq: ev.seq || 0 });
+        if (task.logs.length > 5000) task.logs.splice(0, task.logs.length - 5000);
+      } else if (ev.type === "stage") {
+        task.stageLabel = ev.label;
+        if (typeof ev.percent === "number") task.percent = Math.max(task.percent, ev.percent);
+      } else if (ev.type === "host_status") {
+        task.hosts[ev.host] = { status: ev.status, detail: ev.detail || "" };
+      } else if (ev.type === "done") {
+        task.status = ev.success ? "success" : (ev.cancelled ? "cancelled" : "failed");
+        task.error = ev.error || "";
+        task.bundle = ev.bundle || "";
+        if (ev.success) task.percent = 100;
+        emit("done", task.kind);
+      }
+      lastSeq = Math.max(lastSeq, ev.seq || 0);
+    }
+
+    function closeWS() {
+      if (wsRetry) { clearTimeout(wsRetry); wsRetry = null; }
+      if (ws) { ws.onclose = null; ws.close(); ws = null; }
+    }
+    function connectWS(id) {
+      closeWS();
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(`${proto}://${location.host}/deploy/ws/tasks/${id}?after=${lastSeq}`);
+      ws.onmessage = (m) => { try { applyEvent(JSON.parse(m.data)); } catch (e) { /* ignore */ } };
+      ws.onclose = (ev) => {
+        if (ev.code === 4401) { location.href = "/login?next=/deploy/"; return; }
+        if (task.id === id && task.status === "running") {
+          wsRetry = setTimeout(async () => {
+            // 断线期间的事件用 REST 分批补齐后再重连
+            try {
+              while (true) {
+                const r = await api(`/api/tasks/${id}/events?after=${lastSeq}&limit=500`);
+                r.events.forEach(applyEvent);
+                if (!r.has_more || !r.events.length) break;
+              }
+              const rec = await api(`/api/tasks/${id}`);
+              if (rec.status !== "running" && task.status === "running") task.status = rec.status;
+            } catch (e) { /* ignore */ }
+            if (task.id === id) connectWS(id);
+          }, 2000);
+        }
+      };
+    }
+
+    async function load() {
+      closeWS();
+      const id = props.taskId;
+      Object.assign(task, {
+        id, title: "", kind: "", status: "running", percent: 0, stageLabel: "",
+        hosts: {}, logs: [], error: "", bundle: "",
+      });
+      lastSeq = 0;
+      Object.assign(logInfo, { total: 0, hasEarlier: false, loading: false });
+      try {
+        const rec = await api(`/api/tasks/${id}`);
+        task.title = rec.title; task.kind = rec.kind;
+        emit("title", rec.title);
+        // 只拉最新一批日志，更早的按需向前翻页
+        const r = await api(`/api/tasks/${id}/events?after=0&limit=300`);
+        r.events.forEach(applyEvent);
+        logInfo.total = r.total; logInfo.hasEarlier = r.has_earlier;
+        if (rec.status !== "running") task.status = rec.status;
+        // tail 截断时开头的 stage 事件可能不在首批里：已结束任务按状态补阶段文案
+        if (rec.status !== "running" && !task.stageLabel)
+          task.stageLabel = { success: "已完成", failed: "执行失败", cancelled: "已取消" }[rec.status] || "";
+        if (rec.status === "running") connectWS(id);
+        else if (rec.status === "success") task.percent = 100;
+        if (rec.error && !task.error) task.error = rec.error;
+      } catch (e) { task.error = e.message; task.status = "failed"; }
+    }
+
+    async function cancelTask() {
+      if (!confirm("确认取消当前任务？已执行的步骤不会自动回滚。")) return;
+      try { await api(`/api/tasks/${task.id}/cancel`, "POST"); } catch (e) { alert(e.message); }
+    }
+
+    async function loadEarlier() {
+      const first = task.logs.find(l => l.seq);
+      if (!first || logInfo.loading) return;
+      logInfo.loading = true;
+      try {
+        const r = await api(`/api/tasks/${task.id}/events?before=${first.seq}&limit=300`);
+        // 只回填日志行，不重放 stage/host 事件（避免回退当前进度状态）
+        const older = r.events.filter(e => e.type === "log")
+          .map(e => ({ ts: e.ts, message: e.message, level: e.level || "info", seq: e.seq || 0 }));
+        suppressScroll = true;
+        task.logs.unshift(...older);
+        logInfo.hasEarlier = r.has_earlier;
+      } catch (e) { /* ignore */ }
+      logInfo.loading = false;
+    }
+
+    watch(() => task.logs.length, () => {
+      if (suppressScroll) { suppressScroll = false; return; }
+      if (autoScroll.value) nextTick(() => {
+        const el = logBox.value;
+        if (el) el.scrollTop = el.scrollHeight;
+      });
+    });
+    // 重新激活页签时滚回日志底部（保活期间隐藏不滚动）
+    watch(() => props.active, (on) => {
+      if (on && autoScroll.value) nextTick(() => {
+        const el = logBox.value;
+        if (el) el.scrollTop = el.scrollHeight;
+      });
+    });
+    onMounted(() => { PROGRESS_VIEWS[props.taskId] = { refresh: load }; load(); });
+    onUnmounted(() => { delete PROGRESS_VIEWS[props.taskId]; closeWS(); });
+    return { task, logInfo, autoScroll, logBox, loadEarlier, cancelTask, statusText, hostStatusText };
+  },
+  template: `
+      <h1>任务进度 <small v-if="task.title">{{ task.title }}</small></h1>
+      <div class="card">
+        <div class="progress-head">
+          <span :class="['status-badge', task.status]">{{ statusText(task.status) }}</span>
+          <span class="stage-label">{{ task.stageLabel || '准备中' }}</span>
+          <span class="percent">{{ task.percent }}%</span>
+          <button v-if="task.status==='running'" class="mini danger" @click="cancelTask">取消任务</button>
+        </div>
+        <div class="bar"><div class="bar-in" :class="{fail: task.status==='failed'||task.status==='cancelled'}"
+             :style="{width: task.percent+'%'}"></div></div>
+        <div class="host-chips">
+          <span v-for="(s,h) in task.hosts" :key="h" :class="['chip','host-'+s.status]">
+            {{ h }} · {{ hostStatusText(s.status) }}<em v-if="s.detail">（{{ s.detail }}）</em>
+          </span>
+        </div>
+        <p v-if="task.error" class="err-text">{{ task.error }}</p>
+        <p v-if="task.bundle" class="ok-text">离线包已生成：{{ task.bundle }}</p>
+      </div>
+      <div class="card log-card">
+        <div class="log-head">
+          <b>执行日志</b>
+          <label class="autoscroll"><input type="checkbox" v-model="autoScroll"> 自动滚动</label>
+          <button class="mini" @click="task.logs=[]">清屏</button>
+        </div>
+        <div class="log-box" ref="logBox">
+          <div v-if="logInfo.total" class="log-earlier">
+            <button v-if="logInfo.hasEarlier" class="mini" :disabled="logInfo.loading" @click="loadEarlier">
+              {{ logInfo.loading ? '加载中…' : '加载更早日志' }}
+            </button>
+            <span class="hint">已加载 {{ task.logs.length }} 条日志 / 共 {{ logInfo.total }} 条事件</span>
+          </div>
+          <div v-for="(l,i) in task.logs" :key="i" :class="['log-line', l.level]">
+            <span class="log-ts">{{ l.ts }}</span>{{ l.message }}
+          </div>
+        </div>
+      </div>`,
 });
 
 app.mount("#app");

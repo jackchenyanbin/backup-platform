@@ -33,17 +33,7 @@
   }
   .pred-evidence { font-size: var(--font-size-xs); color: var(--text-muted); margin-top: var(--space-sm); }
 
-  /* 数据验证卡片区 */
-  .verify-stat {
-    border: 1px solid var(--border-base); border-radius: var(--radius-lg);
-    padding: var(--space-md); background: var(--card-bg); height: 100%;
-  }
-  .verify-stat .vs-label { font-size: var(--font-size-xs); color: var(--text-muted); }
-  .verify-stat .vs-value {
-    font-size: var(--font-size-xxl); font-weight: var(--weight-semibold);
-    color: var(--text-primary); line-height: 1.25;
-  }
-  .verify-stat .vs-sub { font-size: var(--font-size-xs); color: var(--text-secondary); }
+  /* 数据验证卡片区：统计卡用统一 .stx-stat，这里只保留验证层级胶囊样式 */
   .verify-layer {
     display: inline-flex; align-items: center; gap: var(--space-xs);
     border: 1px solid var(--border-base); border-radius: var(--radius-md);
@@ -54,9 +44,20 @@
   .verify-layer.off { color: var(--text-muted); background: var(--page-bg); }
 </style>
 
-<div class="page-header">
-  <h4 class="page-title"><i class="bi bi-bell"></i> AI 预测告警</h4>
-  <p class="text-muted mb-0">规则 + 轻量统计引擎：预测备份失败 / 数据验证 / 存储不足 / 链路劣化 / 演练超期 / RPO 突破</p>
+<div class="toolbar">
+  <div>
+    <div class="page-title"><i class="bi bi-bell"></i> AI 预测告警</div>
+    <div class="page-sub">规则 + 轻量统计引擎：预测备份失败 / 数据验证 / 存储不足 / 链路劣化 / 演练超期 / RPO 突破</div>
+  </div>
+  <div class="toolbar-actions">
+    <span class="text-muted small" id="alertSummary">—</span>
+    <button class="stx-btn stx-btn--sm" onclick="runAnalysis()">
+      <i class="bi bi-lightning-charge me-1"></i>立即分析
+    </button>
+    <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="loadAlerts()">
+      <i class="bi bi-arrow-clockwise me-1"></i>刷新
+    </button>
+  </div>
 </div>
 
 <!-- 预测说明 -->
@@ -70,23 +71,8 @@
   </div>
 </div>
 
-<!-- 操作栏 -->
-<div class="page-card mb-3">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <div class="d-flex gap-2">
-      <button class="stx-btn stx-btn--sm" onclick="runAnalysis()">
-        <i class="bi bi-lightning-charge me-1"></i>立即分析
-      </button>
-      <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="loadAlerts()">
-        <i class="bi bi-arrow-clockwise me-1"></i>刷新
-      </button>
-    </div>
-    <div class="text-muted small" id="alertSummary">—</div>
-  </div>
-</div>
-
 <!-- 各 metric 风险卡片 -->
-<div class="row g-3 mb-3" id="metricCards">
+<div class="row g-2 mb-3" id="metricCards">
   <div class="col-md-6 col-xl-4">
     <div class="page-card metric-card" data-metric="backup_fail">
       <div class="metric-card-head">
@@ -175,42 +161,42 @@
 
 <!-- 数据验证卡片区（metric = verify_fail） -->
 <div class="page-card mb-3">
-  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <h6 class="mb-0"><i class="bi bi-patch-check me-1"></i>备份数据验证</h6>
-    <span class="text-muted small" id="verifyUpdatedAt">—</span>
+  <div class="card-section-title d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-patch-check"></i> 备份数据验证</span>
+    <span class="head-hint" id="verifyUpdatedAt">—</span>
   </div>
   <div id="verifyEmpty" class="text-muted text-center py-4">
     <i class="bi bi-shield-slash" style="font-size:1.75rem"></i>
     <div class="mt-2 small">暂无数据验证结果。点击上方「立即分析」执行完整性（L1）与可用性（L2）校验。</div>
   </div>
   <div id="verifyBody" class="d-none">
-    <div class="row g-3">
+    <div class="row g-2">
       <div class="col-md-6 col-xl-3">
-        <div class="verify-stat">
-          <div class="vs-label">验证通过率</div>
-          <div class="vs-value" id="vfPassRate">—</div>
-          <div class="vs-sub" id="vfPassSub">—</div>
+        <div class="stx-stat">
+          <div class="stx-stat-label">验证通过率</div>
+          <div class="stx-stat-value" id="vfPassRate">—</div>
+          <div class="stx-stat-meta" id="vfPassSub">—</div>
         </div>
       </div>
       <div class="col-md-6 col-xl-3">
-        <div class="verify-stat">
-          <div class="vs-label">未校验占比</div>
-          <div class="vs-value" id="vfUnverified">—</div>
-          <div class="vs-sub" id="vfUnverifiedSub">—</div>
+        <div class="stx-stat">
+          <div class="stx-stat-label">未校验占比</div>
+          <div class="stx-stat-value" id="vfUnverified">—</div>
+          <div class="stx-stat-meta" id="vfUnverifiedSub">—</div>
         </div>
       </div>
       <div class="col-md-6 col-xl-3">
-        <div class="verify-stat">
-          <div class="vs-label">风险等级</div>
-          <div class="vs-value" id="vfLevel">—</div>
-          <div class="vs-sub" id="vfScore">—</div>
+        <div class="stx-stat">
+          <div class="stx-stat-label">风险等级</div>
+          <div class="stx-stat-value" id="vfLevel">—</div>
+          <div class="stx-stat-meta" id="vfScore">—</div>
         </div>
       </div>
       <div class="col-md-6 col-xl-3">
-        <div class="verify-stat">
-          <div class="vs-label">最近成功验证</div>
-          <div class="vs-value" style="font-size:var(--font-size-md)" id="vfLastVerified">—</div>
-          <div class="vs-sub" id="vfStale">—</div>
+        <div class="stx-stat">
+          <div class="stx-stat-label">最近成功验证</div>
+          <div class="stx-stat-value" style="font-size:var(--font-size-md)" id="vfLastVerified">—</div>
+          <div class="stx-stat-meta" id="vfStale">—</div>
         </div>
       </div>
     </div>
@@ -229,10 +215,10 @@
 
 <!-- 近期预测列表 -->
 <div class="page-card mb-3">
-  <div class="d-flex justify-content-between align-items-center mb-2">
-    <h6 class="mb-0"><i class="bi bi-list-ul me-1"></i>近期预测</h6>
-    <div class="d-flex gap-2 align-items-center">
-      <span class="text-muted small d-none d-lg-inline">带 <i class="bi bi-chevron-right"></i> 的行可展开查看任务级明细</span>
+  <div class="card-section-title d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-list-ul"></i> 近期预测</span>
+    <div class="head-actions">
+      <span class="head-hint d-none d-lg-inline">带 <i class="bi bi-chevron-right"></i> 的行可展开查看任务级明细</span>
       <select class="stx-select stx-select--sm" id="predMetricFilter" style="width:auto;" onchange="loadAlerts()">
         <option value="">全部 metric</option>
         <option value="backup_fail">备份失败</option>
@@ -276,36 +262,36 @@
 
 <!-- 配置区 -->
 <div class="page-card mb-3">
-  <h6 class="mb-3"><i class="bi bi-gear me-1"></i>AI 告警配置</h6>
-  <div class="row g-3">
-    <div class="col-md-3">
+  <div class="card-section-title"><i class="bi bi-gear"></i> AI 告警配置</div>
+  <div class="form-grid">
+    <div class="fg-3 form-checks">
       <label class="stx-check" for="cfg_enabled"><input class="stx-switch" type="checkbox" id="cfg_enabled" checked>启用 AI 预测</label>
     </div>
-    <div class="col-md-3">
-      <label class="stx-label small">记录阈值（最低级别）</label>
+    <div class="fg-3 form-field">
+      <label class="stx-label">记录阈值（最低级别）</label>
       <select class="stx-select stx-select--sm" id="cfg_min_level">
         <option value="low">low</option>
         <option value="medium">medium</option>
         <option value="high">high</option>
       </select>
     </div>
-    <div class="col-md-3">
-      <label class="stx-label small">自动通知级别</label>
+    <div class="fg-3 form-field">
+      <label class="stx-label">自动通知级别</label>
       <select class="stx-select stx-select--sm" id="cfg_notify_on">
         <option value="medium">medium</option>
         <option value="high">high</option>
         <option value="critical">critical</option>
       </select>
     </div>
-    <div class="col-md-3">
-      <label class="stx-label small">分析周期（小时）</label>
+    <div class="fg-3 form-field">
+      <label class="stx-label">分析周期（小时）</label>
       <input type="number" class="stx-input stx-input--sm" id="cfg_interval" value="6" min="1">
     </div>
-  </div>
-  <div class="mt-3">
-    <button class="stx-btn stx-btn--sm" onclick="saveAlertConfig()">
-      <i class="bi bi-save me-1"></i>保存配置
-    </button>
+    <div class="form-actions">
+      <button class="stx-btn stx-btn--sm" onclick="saveAlertConfig()">
+        <i class="bi bi-save me-1"></i>保存配置
+      </button>
+    </div>
   </div>
   <div class="stx-alert stx-alert--danger d-none mt-3" id="alertCfgError"></div>
 </div>

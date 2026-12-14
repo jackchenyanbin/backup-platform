@@ -71,17 +71,28 @@
 
 <div class="tab-content" id="drTabsContent">
 <div class="tab-pane fade show active" id="tabDrLink" role="tabpanel" aria-labelledby="tabDrLinkBtn">
-<div class="page-header">
-  <h4 class="page-title"><i class="bi bi-diagram-3"></i> 容灾链路 HA</h4>
-  <p class="text-muted mb-0">双运营商专线智能选路 · 日志间隙自动填补 · 备端只读一致性校验</p>
+<div class="toolbar">
+  <div>
+    <div class="page-title"><i class="bi bi-diagram-3"></i> 容灾链路 HA</div>
+    <div class="page-sub">双运营商专线智能选路 · 日志间隙自动填补 · 备端只读一致性校验</div>
+  </div>
+  <div class="toolbar-actions">
+    <span class="text-muted small" id="linkSummary">—</span>
+    <button class="stx-btn stx-btn--sm" onclick="openLinkModal()">
+      <i class="bi bi-plus-lg me-1"></i>新增容灾链路
+    </button>
+    <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="loadLinks()">
+      <i class="bi bi-arrow-clockwise me-1"></i>刷新
+    </button>
+  </div>
 </div>
 
 <!-- DNS 记录管理（容灾切换的流量牵引底座） -->
 <div class="page-card mb-3">
-  <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-    <h6 class="mb-0"><i class="bi bi-globe2 me-1"></i>DNS 记录管理
-      <span class="text-muted small ms-2" id="dnsConfPath"></span></h6>
-    <div class="d-flex gap-2 align-items-center">
+  <div class="card-section-title d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-globe2"></i> DNS 记录管理
+      <span class="head-hint ms-2" id="dnsConfPath"></span></span>
+    <div class="head-actions">
       <button class="stx-btn stx-btn--sm" onclick="dnsShowAdd()"><i class="bi bi-plus-lg me-1"></i>新增记录</button>
       <button class="stx-btn stx-btn--sm stx-btn--outline" onclick="dnsLoad()"><i class="bi bi-arrow-clockwise me-1"></i>刷新</button>
     </div>
@@ -98,21 +109,6 @@
     <i class="bi bi-info-circle me-1"></i>
     容灾切换时平台自动改写此处 A 记录完成流量牵引（对标政务云方案 §4.1.4：业务走域名访问，IP 解耦）。
     客户端 /etc/resolv.conf 需指向本 DNS 服务器。支持 dnsmasq（容器 / systemd）。
-  </div>
-</div>
-
-<!-- 操作栏 -->
-<div class="page-card mb-3">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <div class="d-flex gap-2">
-      <button class="stx-btn stx-btn--sm" onclick="openLinkModal()">
-        <i class="bi bi-plus-lg me-1"></i>新增容灾链路
-      </button>
-      <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="loadLinks()">
-        <i class="bi bi-arrow-clockwise me-1"></i>刷新
-      </button>
-    </div>
-    <div class="text-muted small" id="linkSummary">—</div>
   </div>
 </div>
 
@@ -162,13 +158,13 @@
         </div>
 
         <!-- ===== 第二步：链路参数 ===== -->
-        <div class="row g-3 d-none" id="linkStep2">
-          <div class="col-12" id="linkSrcSummary"></div>
-          <div class="col-md-6">
+        <div class="form-grid d-none" id="linkStep2">
+          <div class="fg-12" id="linkSrcSummary"></div>
+          <div class="fg-6 form-field">
             <label class="stx-label">链路名称 *</label>
             <input class="stx-input" id="l_name" placeholder="如 北京-上海核心交易库容灾">
           </div>
-          <div class="col-md-3">
+          <div class="fg-3 form-field">
             <label class="stx-label">状态</label>
             <select class="stx-select" id="l_status">
               <option value="standby">standby 待命</option>
@@ -177,27 +173,27 @@
               <option value="broken">broken 中断</option>
             </select>
           </div>
-          <div class="col-md-3">
+          <div class="fg-3 form-field">
             <label class="stx-label">启用</label>
             <select class="stx-select" id="l_enabled">
               <option value="1">启用</option>
               <option value="0">停用</option>
             </select>
           </div>
-          <div class="col-md-6">
+          <div class="fg-6 form-field">
             <label class="stx-label">主站点</label>
             <input class="stx-input" id="l_primary_site" placeholder="如 北京 IDC-A">
           </div>
-          <div class="col-md-6">
+          <div class="fg-6 form-field">
             <label class="stx-label">备站点</label>
             <input class="stx-input" id="l_dr_site" placeholder="如 上海 IDC-B">
           </div>
-          <div class="col-md-6">
+          <div class="fg-6 form-field">
             <label class="stx-label">主站点地域（容灾地图定位）</label>
             <input class="stx-input" id="l_primary_region" list="regionCityList" placeholder="成都,30.57,104.06">
             <div class="stx-hint">格式：城市,纬度,经度（可从下拉选常用城市）；配置后显示在容灾总览地图上。</div>
           </div>
-          <div class="col-md-6">
+          <div class="fg-6 form-field">
             <label class="stx-label">备站点地域（容灾地图定位）</label>
             <input class="stx-input" id="l_dr_region" list="regionCityList" placeholder="贵阳,26.65,106.63">
             <div class="stx-hint">格式：城市,纬度,经度（可从下拉选常用城市）。</div>
@@ -234,12 +230,12 @@
             <option value="太原,37.87,112.55"></option>
             <option value="石家庄,38.04,114.51"></option>
           </datalist>
-          <div class="col-12">
+          <div class="fg-12 form-field">
             <label class="stx-label">多专线路由策略（JSON）</label>
             <textarea class="stx-textarea" id="l_route_policy" rows="6" placeholder='[{"provider":"联通专线","endpoint":"10.20.0.1:3306","priority":1,"enabled":true}]'></textarea>
             <div class="stx-hint">留空则使用默认双运营商专线（联通/电信）。字段：provider / endpoint / priority / enabled。</div>
           </div>
-          <div class="col-12">
+          <div class="fg-12 form-field">
             <label class="stx-label">备注</label>
             <input class="stx-input" id="l_note" placeholder="可选">
           </div>
@@ -270,36 +266,38 @@
       </div>
       <div class="stx-modal-body">
         <input type="hidden" id="dfc_link_id">
-        <div class="row g-3">
-          <div class="col-md-6"><h6 class="small mb-1"><i class="bi bi-hdd-network"></i> 主库（当前主）</h6>
-            <input class="stx-input stx-input--sm mb-2" id="dfc_p_host" placeholder="主机 IP">
-            <div class="row g-2">
-              <div class="col-4"><input class="stx-input stx-input--sm" id="dfc_p_port" type="number" placeholder="端口" value="3306"></div>
-              <div class="col-8"><input class="stx-input stx-input--sm" id="dfc_p_user" placeholder="用户（如 root）"></div>
+        <div class="form-grid">
+          <div class="fg-6 form-field">
+            <div class="card-section-title"><i class="bi bi-hdd-network"></i> 主库（当前主）</div>
+            <input class="stx-input stx-input--sm" id="dfc_p_host" placeholder="主机 IP">
+            <div class="form-grid">
+              <div class="fg-4 form-field"><input class="stx-input stx-input--sm" id="dfc_p_port" type="number" placeholder="端口" value="3306"></div>
+              <div class="fg-8 form-field"><input class="stx-input stx-input--sm" id="dfc_p_user" placeholder="用户（如 root）"></div>
             </div>
-            <input class="stx-input stx-input--sm mt-2" id="dfc_p_password" type="password" placeholder="密码（留空保留已存）">
+            <input class="stx-input stx-input--sm" id="dfc_p_password" type="password" placeholder="密码（留空保留已存）">
           </div>
-          <div class="col-md-6"><h6 class="small mb-1"><i class="bi bi-hdd-rack"></i> 备库（待提升）</h6>
-            <input class="stx-input stx-input--sm mb-2" id="dfc_s_host" placeholder="主机 IP">
-            <div class="row g-2">
-              <div class="col-4"><input class="stx-input stx-input--sm" id="dfc_s_port" type="number" placeholder="端口" value="3306"></div>
-              <div class="col-8"><input class="stx-input stx-input--sm" id="dfc_s_user" placeholder="用户（如 root）"></div>
+          <div class="fg-6 form-field">
+            <div class="card-section-title"><i class="bi bi-hdd-rack"></i> 备库（待提升）</div>
+            <input class="stx-input stx-input--sm" id="dfc_s_host" placeholder="主机 IP">
+            <div class="form-grid">
+              <div class="fg-4 form-field"><input class="stx-input stx-input--sm" id="dfc_s_port" type="number" placeholder="端口" value="3306"></div>
+              <div class="fg-8 form-field"><input class="stx-input stx-input--sm" id="dfc_s_user" placeholder="用户（如 root）"></div>
             </div>
-            <input class="stx-input stx-input--sm mt-2" id="dfc_s_password" type="password" placeholder="密码（留空保留已存）">
+            <input class="stx-input stx-input--sm" id="dfc_s_password" type="password" placeholder="密码（留空保留已存）">
           </div>
-          <div class="col-md-4"><label class="stx-label small">复制账号（回切 rejoin 用）</label>
+          <div class="fg-3 form-field"><label class="stx-label">复制账号（回切 rejoin 用）</label>
             <input class="stx-input stx-input--sm" id="dfc_repl_user" placeholder="如 repl">
           </div>
-          <div class="col-md-4"><label class="stx-label small">业务域名（DNS 牵引）</label>
+          <div class="fg-3 form-field"><label class="stx-label">业务域名（DNS 牵引）</label>
             <input class="stx-input stx-input--sm" id="dfc_dns_domain" placeholder="如 dr-mysql.test">
           </div>
-          <div class="col-md-4"><label class="stx-label small">DNS 提供方</label>
+          <div class="fg-3 form-field"><label class="stx-label">DNS 提供方</label>
             <select class="stx-select stx-select--sm" id="dfc_dns_provider">
               <option value="dnsmasq">dnsmasq</option>
               <option value="">未配置</option>
             </select>
           </div>
-          <div class="col-md-4"><label class="stx-label small">RTO 目标（秒）</label>
+          <div class="fg-3 form-field"><label class="stx-label">RTO 目标（秒）</label>
             <input class="stx-input stx-input--sm" id="dfc_slo" type="number" min="1" placeholder="如 300（留空用默认 300）">
           </div>
         </div>
@@ -328,17 +326,19 @@
         <div class="stx-alert stx-alert--warning py-2 small d-none" id="dra_no_cfg" role="alert">
           该链路尚未配置 failover_config（主备连接），自动策略不生效。请先完成容灾切换配置。
         </div>
-        <label class="stx-check mb-3" for="dra_enabled"><input class="stx-switch" type="checkbox" id="dra_enabled">启用主库自动探测</label>
-        <div class="row g-3">
-          <div class="col-md-4">
+        <div class="form-checks mb-3">
+          <label class="stx-check" for="dra_enabled"><input class="stx-switch" type="checkbox" id="dra_enabled">启用主库自动探测</label>
+        </div>
+        <div class="form-grid">
+          <div class="fg-4 form-field">
             <label class="stx-label">探测间隔（秒）</label>
             <input class="stx-input" id="dra_interval" type="number" min="10" value="30">
           </div>
-          <div class="col-md-4">
+          <div class="fg-4 form-field">
             <label class="stx-label">连续失败阈值</label>
             <input class="stx-input" id="dra_threshold" type="number" min="1" value="3">
           </div>
-          <div class="col-md-4">
+          <div class="fg-4 form-field">
             <label class="stx-label">达到阈值后</label>
             <select class="stx-select" id="dra_mode">
               <option value="alert">告警待人工确认（推荐）</option>

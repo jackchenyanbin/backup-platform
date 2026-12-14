@@ -1,24 +1,27 @@
-<div class="container-fluid py-3" id="dbAdaptersPanel">
-  <div class="d-flex align-items-center mb-3">
-    <h4 class="mb-0"><i class="bi bi-stack me-2"></i>数据库类型（可插拔适配器）</h4>
-    <span class="stx-badge stx-badge--outline ms-2" id="badgeCount">0</span>
-    <div class="ms-auto">
-      <button class="stx-btn stx-btn--outline me-2" id="btnTemplates"><i class="bi bi-file-earmark-code me-1"></i>从模板复制</button>
-      <button class="stx-btn" id="btnNew"><i class="bi bi-plus-lg me-1"></i>新增适配器</button>
+<div id="dbAdaptersPanel">
+  <div class="toolbar">
+    <div>
+      <div class="page-title"><i class="bi bi-stack"></i> 数据库类型（可插拔适配器）
+        <span class="stx-badge stx-badge--outline ms-2" id="badgeCount">0</span></div>
+      <div class="page-sub">内置引擎代码静态注册 · 界面通过 bash 脚本模板新增任意库型 · 占位渲染不写明文</div>
+    </div>
+    <div class="d-flex gap-2">
+      <button class="stx-btn stx-btn--outline stx-btn--sm" id="btnTemplates"><i class="bi bi-file-earmark-code"></i> 从模板复制</button>
+      <button class="stx-btn stx-btn--sm" id="btnNew"><i class="bi bi-plus-lg"></i> 新增适配器</button>
     </div>
   </div>
 
-  <div class="stx-alert stx-alert--info py-2 small">
+  <div class="stx-alert stx-alert--info py-2 small mb-2">
     内置引擎（MySQL / Oracle / PG / …）由代码静态注册；本页面让你通过一段 bash
     脚本模板在界面新增任意数据库类型。脚本在数据库服务器（SSH 主机）以 root
     执行，平台注入 <code>PLATFORM_DB_HOST/PORT/USER/PASSWORD/NAME/BACKUP_TYPE/BACKUP_DIR</code>
     等环境变量；<code>{% raw %}{{KEY}}{% endraw %}</code> 占位渲染为 <code>${PLATFORM_KEY}</code>（不写明文）。
   </div>
-  <div class="stx-alert border py-2 small">
+  <div class="stx-alert border py-2 small mb-3">
     点击「从模板复制」可打开模板目录（协议族 / 时序 / 图 / 国产信创等），支持勾选批量导入。
   </div>
 
-  <div class="stx-card">
+  <div class="page-card">
     <div class="table-responsive">
       <table class="stx-table stx-table--compact mb-0 align-middle">
         <thead class="">
@@ -56,54 +59,55 @@
         </ul>
         <div class="tab-content">
           <div class="tab-pane fade show active" id="tabBasic">
-            <div class="row g-3">
-              <div class="col-md-3"><label class="stx-label">db_type <span class="text-danger">*</span></label>
+            <div class="form-grid">
+              <div class="fg-3 form-field"><label class="stx-label">db_type <span class="text-danger">*</span></label>
                 <input class="stx-input" id="f_db_type" placeholder="例如 dmdb / tdengine"></div>
-              <div class="col-md-4"><label class="stx-label">显示名称 <span class="text-danger">*</span></label>
+              <div class="fg-4 form-field"><label class="stx-label">显示名称 <span class="text-danger">*</span></label>
                 <input class="stx-input" id="f_display_name"></div>
-              <div class="col-md-2"><label class="stx-label">默认端口</label>
+              <div class="fg-2 form-field"><label class="stx-label">默认端口</label>
                 <input class="stx-input" id="f_default_port" type="number"></div>
-              <div class="col-md-3"><label class="stx-label">分类</label>
+              <div class="fg-3 form-field"><label class="stx-label">分类</label>
                 <select class="stx-select" id="f_category">
                   <option value="custom">custom</option><option value="relational">relational</option>
                   <option value="nosql">nosql</option><option value="timeseries">timeseries</option>
                   <option value="file">file</option>
                 </select></div>
-              <div class="col-md-3"><label class="stx-label">图标 (bi-* )</label>
+              <div class="fg-3 form-field"><label class="stx-label">图标 (bi-* )</label>
                 <input class="stx-input" id="f_icon" value="bi-box-seam"></div>
-              <div class="col-md-9"><label class="stx-label">描述</label>
+              <div class="fg-9 form-field"><label class="stx-label">描述</label>
                 <input class="stx-input" id="f_description"></div>
-              <div class="col-md-3"><label class="stx-check mt-4">
-                <input type="checkbox"  id="f_enabled" checked> 启用</label></div>
-              <div class="col-md-3"><label class="stx-check mt-4">
-                <input type="checkbox"  id="f_skip_client_check"> 跳过客户端检查</label></div>
-              <div class="col-md-12"><label class="stx-label">客户端工具（逗号分隔，可空）</label>
+              <div class="fg-6 form-field"><label class="stx-label">启用选项</label>
+                <div class="form-checks">
+                  <label class="stx-check"><input type="checkbox" id="f_enabled" checked>启用</label>
+                  <label class="stx-check"><input type="checkbox" id="f_skip_client_check">跳过客户端检查</label>
+                </div></div>
+              <div class="fg-6 form-field"><label class="stx-label">客户端工具（逗号分隔，可空）</label>
                 <input class="stx-input" id="f_client_tools" placeholder="例如 dexp,dmrman"></div>
-              <div class="col-md-3"><label class="stx-check mt-4">
-                <input type="checkbox"  id="f_supports_incremental"> 支持增量</label></div>
-              <div class="col-md-3"><label class="stx-check mt-4">
-                <input type="checkbox"  id="f_supports_full_instance"> 支持全实例</label></div>
-              <div class="col-md-3"><label class="stx-check mt-4">
-                <input type="checkbox"  id="f_supports_sync"> 支持数据同步</label></div>
-              <div class="col-md-3"><label class="stx-label">备份模式 (logical/physical,逗号分隔)</label>
+              <div class="fg-9 form-field"><label class="stx-label">能力</label>
+                <div class="form-checks">
+                  <label class="stx-check"><input type="checkbox" id="f_supports_incremental">支持增量</label>
+                  <label class="stx-check"><input type="checkbox" id="f_supports_full_instance">支持全实例</label>
+                  <label class="stx-check"><input type="checkbox" id="f_supports_sync">支持数据同步</label>
+                </div></div>
+              <div class="fg-3 form-field"><label class="stx-label">备份模式 (logical/physical,逗号分隔)</label>
                 <input class="stx-input" id="f_backup_modes" value="logical"></div>
             </div>
           </div>
           <div class="tab-pane fade" id="tabScript">
-            <div class="row g-3">
-              <div class="col-md-6"><label class="stx-label">script_backup_full <span class="text-danger">*</span></label>
+            <div class="form-grid">
+              <div class="fg-6 form-field"><label class="stx-label">script_backup_full <span class="text-danger">*</span></label>
                 <textarea class="stx-textarea font-monospace small" id="f_script_backup_full" rows="10"></textarea></div>
-              <div class="col-md-6"><label class="stx-label">script_backup_incremental</label>
+              <div class="fg-6 form-field"><label class="stx-label">script_backup_incremental</label>
                 <textarea class="stx-textarea font-monospace small" id="f_script_backup_incremental" rows="10"></textarea></div>
-              <div class="col-md-6"><label class="stx-label">script_backup_full_instance</label>
+              <div class="fg-6 form-field"><label class="stx-label">script_backup_full_instance</label>
                 <textarea class="stx-textarea font-monospace small" id="f_script_backup_full_instance" rows="8"></textarea></div>
-              <div class="col-md-6"><label class="stx-label">script_restore</label>
+              <div class="fg-6 form-field"><label class="stx-label">script_restore</label>
                 <textarea class="stx-textarea font-monospace small" id="f_script_restore" rows="8"></textarea></div>
-              <div class="col-md-6"><label class="stx-label">script_verify <span class="text-muted small">（可选，留空走基类文件校验）</span></label>
+              <div class="fg-6 form-field"><label class="stx-label">script_verify <span class="text-muted small">（可选，留空走基类文件校验）</span></label>
                 <textarea class="stx-textarea font-monospace small" id="f_script_verify" rows="6"></textarea></div>
-              <div class="col-md-6"><label class="stx-label">script_list_dbs <span class="text-muted small">（每行一个库名，可空）</span></label>
+              <div class="fg-6 form-field"><label class="stx-label">script_list_dbs <span class="text-muted small">（每行一个库名，可空）</span></label>
                 <textarea class="stx-textarea font-monospace small" id="f_script_list_dbs" rows="6"></textarea></div>
-              <div class="col-md-6"><label class="stx-label">script_test_conn <span class="text-muted small">（测试连接/连通性）</span></label>
+              <div class="fg-6 form-field"><label class="stx-label">script_test_conn <span class="text-muted small">（测试连接/连通性）</span></label>
                 <textarea class="stx-textarea font-monospace small" id="f_script_test_conn" rows="6"></textarea></div>
             </div>
             <div class="mt-2">
@@ -112,12 +116,12 @@
             </div>
           </div>
           <div class="tab-pane fade" id="tabAdvanced">
-            <div class="row g-3">
-              <div class="col-md-6"><label class="stx-label">artifact_dir <span class="text-muted small">（远端产物目录，空=平台默认）</span></label>
+            <div class="form-grid">
+              <div class="fg-6 form-field"><label class="stx-label">artifact_dir <span class="text-muted small">（远端产物目录，空=平台默认）</span></label>
                 <input class="stx-input" id="f_artifact_dir"></div>
-              <div class="col-md-3"><label class="stx-label">timeout_sec</label>
+              <div class="fg-3 form-field"><label class="stx-label">timeout_sec</label>
                 <input class="stx-input" id="f_timeout_sec" type="number" value="7200"></div>
-              <div class="col-md-12"><label class="stx-label">params（JSON）— 注入 PLATFORM_PARAM_<KEY></label>
+              <div class="fg-12 form-field"><label class="stx-label">params（JSON）— 注入 PLATFORM_PARAM_<KEY></label>
                 <textarea class="stx-textarea font-monospace small" id="f_params" rows="4">{}</textarea></div>
             </div>
           </div>
@@ -140,10 +144,10 @@
         <button class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="stx-modal-body">
-        <div class="row g-2 mb-3">
-          <div class="col-md-8"><label class="stx-label">SSH 主机（host_id，留空用任务解析或本机）</label>
+        <div class="form-grid mb-3">
+          <div class="fg-8 form-field"><label class="stx-label">SSH 主机（host_id，留空用任务解析或本机）</label>
             <input class="stx-input" id="t_host_id" type="number" placeholder="例如 1"></div>
-          <div class="col-md-4 d-flex align-items-end"><button class="stx-btn stx-btn--block" id="btnDoTest"><i class="bi bi-play me-1"></i>执行</button></div>
+          <div class="fg-4 form-field justify-content-end"><button class="stx-btn stx-btn--block" id="btnDoTest"><i class="bi bi-play me-1"></i>执行</button></div>
         </div>
         <div id="tResult"></div>
       </div>

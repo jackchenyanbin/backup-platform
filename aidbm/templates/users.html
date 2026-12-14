@@ -2,14 +2,11 @@
 {% block title %}用户管理 · RBAC{% endblock %}
 {% block content %}
 <style>
-  /* 角色说明：长文案拆成「角色卡网格 + 注意事项」，替代原来一坨难读的纯文本 */
-  .users-guide { margin-bottom: 16px; }
-  .users-guide-head { display: flex; align-items: center; gap: 10px; padding: 11px 16px; }
-  .users-guide-head > .bi { color: var(--primary); font-size: 16px; }
-  .users-guide-title { font-weight: var(--weight-semibold, 600); color: var(--text-primary); }
-  .users-guide-body { padding: 2px 16px 14px; border-top: 1px solid var(--border-base); }
+  /* 角色说明：长文案拆成「角色卡网格 + 注意事项」，替代原来一坨难读的纯文本；
+     分区头已统一用 .card-section-title，这里只留 body/网格专属样式 */
+  .users-guide-body { padding: 0; }
   .users-role-grid {
-    display: grid; gap: 10px; margin-top: 12px;
+    display: grid; gap: 10px; margin-top: 0;
     grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
   }
   .users-role-item {
@@ -28,25 +25,25 @@
   .users-guide-notes > li::marker { color: var(--text-muted); }
   .users-guide-notes code { padding: 0 4px; border-radius: 4px; background: var(--page-bg); color: var(--text-primary); }
   .users-guide.is-collapsed .users-guide-body { display: none; }
-  @media (max-width: 576px) { .users-guide-head { flex-wrap: wrap; } }
 </style>
-<div class="container-fluid py-3">
-  <div class="d-flex align-items-center mb-3">
-    <h4 class="mb-0"><i class="bi bi-people me-2"></i>用户与角色管理</h4>
-    <span class="stx-badge stx-badge--outline ms-2" id="badgeCount">0</span>
-    <div class="ms-auto">
-      <button class="stx-btn" id="btnNew"><i class="bi bi-plus-lg me-1"></i>新增用户</button>
-    </div>
+<div class="toolbar">
+  <div>
+    <div class="page-title"><i class="bi bi-people"></i> 用户与角色管理</div>
+    <div class="page-sub">三员分立角色模型 · 附加权限点可覆盖角色默认 · 内置 admin 不可删除</div>
   </div>
+  <div class="d-flex gap-2">
+    <button class="stx-btn" id="btnNew"><i class="bi bi-plus-lg me-1"></i>新增用户</button>
+  </div>
+</div>
 
-  <div class="stx-card users-guide" id="roleGuide">
-    <div class="users-guide-head">
-      <i class="bi bi-shield-lock"></i>
-      <span class="users-guide-title">角色与权限说明</span>
-      <span class="stx-badge stx-badge--outline">三员分立 · 满足政企三权分立要求</span>
-      <button class="stx-btn stx-btn--sm stx-btn--outline ms-auto" id="roleGuideToggle" aria-expanded="true">
-        <i class="bi bi-chevron-up me-1"></i><span>收起</span>
-      </button>
+  <div class="page-card users-guide mb-3" id="roleGuide">
+    <div class="card-section-title"><i class="bi bi-shield-lock"></i> 角色与权限说明
+      <span class="head-hint">三员分立 · 满足政企三权分立要求</span>
+      <span class="head-actions">
+        <button class="stx-btn stx-btn--sm stx-btn--outline" id="roleGuideToggle" aria-expanded="true">
+          <i class="bi bi-chevron-up me-1"></i><span>收起</span>
+        </button>
+      </span>
     </div>
     <div class="users-guide-body" id="roleGuideBody">
       <div class="users-role-grid">
@@ -83,7 +80,10 @@
     </div>
   </div>
 
-  <div class="stx-card">
+  <div class="page-card">
+    <div class="card-section-title"><i class="bi bi-people"></i> 用户列表
+      <span class="head-actions"><span class="stx-badge stx-badge--outline" id="badgeCount">0</span></span>
+    </div>
     <div class="table-responsive">
       <table class="stx-table stx-table--compact mb-0 align-middle">
         <thead class="">
@@ -102,7 +102,6 @@
       </table>
     </div>
   </div>
-</div>
 
 <!-- 编辑/新增 模态框 -->
 <dialog class="stx-modal stx-modal--lg" id="editModal">
@@ -113,16 +112,16 @@
         <button class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="stx-modal-body">
-        <div class="row g-3">
-          <div class="col-md-4"><label class="stx-label">用户名 <span class="text-danger">*</span></label>
+        <div class="form-grid">
+          <div class="fg-4 form-field"><label class="stx-label">用户名 <span class="text-danger">*</span></label>
             <input class="stx-input" id="f_username"></div>
-          <div class="col-md-4"><label class="stx-label">显示名</label>
+          <div class="fg-4 form-field"><label class="stx-label">显示名</label>
             <input class="stx-input" id="f_display_name"></div>
-          <div class="col-md-4"><label class="stx-label">邮箱</label>
+          <div class="fg-4 form-field"><label class="stx-label">邮箱</label>
             <input class="stx-input" id="f_email" type="email"></div>
-          <div class="col-md-4"><label class="stx-label">密码 <span class="text-danger">*</span></label>
+          <div class="fg-4 form-field"><label class="stx-label">密码 <span class="text-danger">*</span></label>
             <input class="stx-input" id="f_password" type="password" placeholder="≥6 位"></div>
-          <div class="col-md-4"><label class="stx-label">角色</label>
+          <div class="fg-4 form-field"><label class="stx-label">角色</label>
             <select class="stx-select" id="f_role">
               <option value="viewer">viewer（只读）</option>
               <option value="operator">operator（备份/恢复/同步/克隆）</option>
@@ -131,11 +130,13 @@
               <option value="audit_admin">audit_admin（审计管理员·三员）</option>
               <option value="admin">admin（全部权限·三员合一）</option>
             </select></div>
-          <div class="col-md-2"><label class="stx-check mt-4">
-            <input type="checkbox"  id="f_enabled" checked> 启用</label></div>
-          <div class="col-md-2"><label class="stx-check mt-4">
-            <input type="checkbox"  id="f_must_change"> 首次登录须改密</label></div>
-          <div class="col-12"><label class="stx-label">附加权限（逗号分隔，可覆盖角色默认）</label>
+          <div class="fg-2 form-field"><label class="stx-label">状态</label>
+            <div class="form-checks"><label class="stx-check">
+              <input type="checkbox"  id="f_enabled" checked> 启用</label></div></div>
+          <div class="fg-2 form-field"><label class="stx-label">口令策略</label>
+            <div class="form-checks"><label class="stx-check">
+              <input type="checkbox"  id="f_must_change"> 首次登录须改密</label></div></div>
+          <div class="fg-12 form-field"><label class="stx-label">附加权限（逗号分隔，可覆盖角色默认）</label>
             <input class="stx-input font-monospace small" id="f_permissions"
                    placeholder="例如 backup.policy.manage, dr.clone.manage">
             <div class="stx-hint small text-muted" id="permHints">可选权限点：</div></div>

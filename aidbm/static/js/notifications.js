@@ -201,6 +201,9 @@
   }
 
   function start() {
+    // 页签 iframe 内不启动：通知中心由 /workspace 壳统一提供，
+    // 避免最多 50 个保活 iframe 各自 30s 轮询未读数。
+    if (window.__AIDBM_INFRAME__) return;
     if (!document.body) return;
     if (!$("notifFab")) return;
     alignFab();

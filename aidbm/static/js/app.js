@@ -13617,6 +13617,25 @@
     const fab = document.getElementById("autoRefreshFab");
     if (!refresh || !fab) return;
 
+    // iframe 壳内顶栏（语言/主题/通知）由壳提供，fixed 定位会落在页头按钮组上盖住按钮：
+    // 改为流式芯片收进 toolbar-actions（紧跟刷新按钮）；独立整页模式保留 fixed。
+    if (document.documentElement.classList.contains("aidbm-inframe")) {
+      const toolbar = document.querySelector(".toolbar");
+      let actions = document.querySelector(".toolbar .toolbar-actions");
+      if (!actions && toolbar) {
+        actions = toolbar.lastElementChild;
+        if (!actions || actions === toolbar.firstElementChild) {
+          actions = document.createElement("div");
+          actions.className = "toolbar-actions";
+          toolbar.appendChild(actions);
+        }
+      }
+      if (actions) {
+        actions.appendChild(fab);
+        fab.classList.add("auto-fab--flow");
+      }
+    }
+
     let enabled = localStorage.getItem(LS_KEY) !== "off";
     let timer = null;
     let lastAt = null;

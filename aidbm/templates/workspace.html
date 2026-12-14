@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}AIDBM · 工作台{% endblock %}
+{% block head_extra %}
+  <link href="/static/css/tabs.css?v=2026121401" rel="stylesheet">
+{% endblock %}
+{% block content %}
+  <!-- 多页签工作台壳：侧栏 / 主题 / 语言 / 通知由 base.html 统一提供，
+       本块只负责页签条 + iframe 容器（每个页签一个保活 iframe）。 -->
+  <div class="tabbar">
+    <div class="tabbar-scroll" id="tabScroll" role="tablist" aria-label="页签"></div>
+    <div class="tabbar-tools">
+      <span class="tab-count" id="tabCount"></span>
+      <button type="button" class="tab-tool-btn" id="tabRefreshBtn"
+              title="刷新当前页签" data-i18n-title="刷新当前页签" aria-label="刷新当前页签">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+      <div class="tabbar-menu-wrap">
+        <button type="button" class="tab-tool-btn" id="tabMenuBtn"
+                title="页签操作" data-i18n-title="页签操作" aria-label="页签操作" aria-haspopup="true">
+          <i class="bi bi-chevron-down"></i>
+        </button>
+        <div class="tab-menu" id="tabMenu" role="menu">
+          <button type="button" class="tab-menu-item" data-act="refresh"><i class="bi bi-arrow-clockwise"></i><span data-i18n="刷新当前页签">刷新当前页签</span></button>
+          <button type="button" class="tab-menu-item" data-act="close"><i class="bi bi-x"></i><span data-i18n="关闭当前页签">关闭当前页签</span></button>
+          <button type="button" class="tab-menu-item" data-act="left"><i class="bi bi-arrow-left"></i><span data-i18n="关闭左侧页签">关闭左侧页签</span></button>
+          <button type="button" class="tab-menu-item" data-act="right"><i class="bi bi-arrow-right"></i><span data-i18n="关闭右侧页签">关闭右侧页签</span></button>
+          <button type="button" class="tab-menu-item" data-act="others"><i class="bi bi-dash"></i><span data-i18n="关闭其他页签">关闭其他页签</span></button>
+          <button type="button" class="tab-menu-item" data-act="all"><i class="bi bi-x-lg"></i><span data-i18n="关闭所有页签">关闭所有页签</span></button>
+          <div class="tab-menu-sep"></div>
+          <div class="tab-max-row" id="tabMaxRow">
+            <span data-i18n="页签上限">页签上限</span>
+            <input type="number" id="tabMaxInput" min="2" max="50" step="1" aria-label="页签上限">
+            <button type="button" class="tab-max-save" id="tabMaxSave" data-i18n="保存">保存</button>
+          </div>
+          <div class="tab-max-hint" data-i18n="可设 2–50，全局最大 50；超限时自动关闭最久未用页签">可设 2–50，全局最大 50；超限时自动关闭最久未用页签</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="tab-frames" id="tabFrames"></div>
+  <!-- 页签右键上下文菜单（JS 动态填充并定位） -->
+  <div class="tab-ctx" id="tabCtx" role="menu"></div>
+{% endblock %}
+{% block scripts %}
+  <script src="/static/js/tabs-core.js?v=2026121401"></script>
+  <script src="/static/js/tabs.js?v=2026121402"></script>
+{% endblock %}

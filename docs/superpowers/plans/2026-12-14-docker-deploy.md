@@ -21,7 +21,7 @@
 ### Task 2: 实现三件套
 - [x] `Dockerfile`：apt 对齐上游 → pip（根 req 过滤 pywebview + aidbm req）→ COPY 部署侧（server/deploykit/pgdeploy/main.py/patroni_ha.py）→ COPY aidbm 运行时（对齐上游清单，dist 不存在不 COPY）→ dm-driver/tools 布局复刻 → mkdir /app/data → VOLUME/EXPOSE/HEALTHCHECK/CMD
 - [x] `.dockerignore`：根级排除 + aidbm 内部非运行时排除（保留 skills/drivers/tools/dm-driver/.docker-bake/static/templates）
-- [x] `docker-compose.yml`：build . / image pgdeploy-platform:3.13.0 / ports 8765 / volumes ./data / environment / restart unless-stopped
+- [x] `docker-compose.yml`：build . / image deploy-backup-platform:3.13.0 / ports 8765 / volumes ./data / environment / restart unless-stopped
 
 ### Task 3: 版本 + README
 - [x] `pgdeploy/__init__.py` → 3.13.0；index.html ?v=3.13.0（check_page_size 版本断言改为动态读 __version__）
@@ -45,7 +45,7 @@
 | 验证项 | 结果 |
 | --- | --- |
 | check_docker_deploy.py | 44/44 PASS（DOCKER_BUILD_TEST=1：静态 35 + compose config + 真构建/运行/镜像核查 8） |
-| docker build | 首次 350s 成功，镜像 pgdeploy-platform:3.13.0 = 1.16GB；层缓存后 1s |
+| docker build | 首次 350s 成功，镜像 deploy-backup-platform:3.13.0 = 1.16GB；层缓存后 1s |
 | compose up + HTTP | override 18765 + 独立数据目录：/login 200，登录态 /deploy/api/meta 版本 3.13.0、19 组件 |
 | 镜像排除核查 | /app 无 docs/.pgtest/qa-screenshots/verify-screenshots/build/dist/__pycache__/.git/.idea；data 为空挂载点；无 *.log/缓存/截图；skills/drivers 运行时资源保留 |
 | 全量回归 | 27 套件全 GREEN，FAILED_SUITES: NONE；本机 8765 服务 3.13.0 正常 |

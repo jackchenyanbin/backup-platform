@@ -71,15 +71,15 @@ docker compose up -d --build
 docker compose logs -f          # 看日志；docker compose down 停止
 
 # 方式二：docker build + run
-docker build -t pgdeploy-platform:3.13.0 .
-docker run -d --name pgdeploy-platform -p 8765:8765 \
-  -v $(pwd)/data:/app/data --restart unless-stopped pgdeploy-platform:3.13.0
+docker build -t deploy-backup-platform:3.13.0 .
+docker run -d --name deploy-backup-platform -p 8765:8765 \
+  -v $(pwd)/data:/app/data --restart unless-stopped deploy-backup-platform:3.13.0
 ```
 
 - **数据持久化**：任务库/备份/日志/离线包/加密密钥全部落 `/app/data` 挂载卷（compose 默认绑定宿主机 `./data`，可直接复用现有数据）；容器内监听 `0.0.0.0:8765`
 - **镜像瘦身**：`.dockerignore` 排除 docs 设计文档、截图（qa-screenshots/verify-screenshots）、日志、data 运行数据、.pgtest 测试、build/dist 构建产物、探针脚本等非运行时文件；运行时资源（含 aidbm skills/drivers/tools/dm-driver）完整保留
 - **外接元库**：compose 环境变量放开 `PG_DEPLOY_DB_*` 注释即可接 PostgreSQL/MySQL（缺省 sqlite 落数据卷）
-- **离线交付**：联网机构建后 `docker save pgdeploy-platform:3.13.0 -o pgdeploy-platform.tar`，断网机 `docker load -i pgdeploy-platform.tar` 后照常 run/compose（compose 离线时去掉 `--build`，直接用已 load 的镜像）
+- **离线交付**：联网机构建后 `docker save deploy-backup-platform:3.13.0 -o deploy-backup-platform.tar`，断网机 `docker load -i deploy-backup-platform.tar` 后照常 run/compose（compose 离线时去掉 `--build`，直接用已 load 的镜像）
 - 基础镜像 python:3.11-slim-bookworm（与 AIDBM 上游一致，达梦 dmPython 仅 cp311 预编译扩展）；MySQL 烘焙工具链需先在平台机跑 `aidbm/scripts/docker_prep_tools.sh` 生成 `.docker-bake/` 再构建，未生成时为纯应用镜像（相关功能按既有提示降级）
 
 ### 组件矩阵

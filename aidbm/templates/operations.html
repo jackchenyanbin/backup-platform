@@ -5,7 +5,7 @@
     <div class="page-title">运维运营分析</div>
     <div class="page-sub">超长备份 / 超频备份统计与阈值配置 · 支持 Excel 导出</div>
   </div>
-  <div>
+  <div class="toolbar-actions">
     <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="loadOperations()" title="刷新"><i class="bi bi-arrow-clockwise"></i> 刷新</button>
     <button class="stx-btn stx-btn--outline stx-btn--sm" onclick="openThresholdsModal()" title="阈值设置"><i class="bi bi-sliders"></i> 阈值设置</button>
     <button class="stx-btn stx-btn--sm" onclick="exportExcel()" title="导出 Excel"><i class="bi bi-file-earmark-excel"></i> 导出 Excel</button>
@@ -19,28 +19,26 @@
 </div>
 
 <!-- KPI 卡片 -->
-<div class="kpi-grid">
-  <div class="stx-stat stx-stat--warn">
+<div class="row g-2 mb-3">
+  <div class="col-md-4"><div class="stx-stat stx-stat--warn">
     <div class="stx-stat-label"><i class="bi bi-hourglass-split stat-icon"></i>超长备份</div>
     <div class="stx-stat-value" id="st_long_running">0</div>
-  </div>
-  <div class="stx-stat stx-stat--bad">
+  </div></div>
+  <div class="col-md-4"><div class="stx-stat stx-stat--bad">
     <div class="stx-stat-label"><i class="bi bi-lightning-charge stat-icon"></i>超频备份</div>
     <div class="stx-stat-value" id="st_frequency">0</div>
-  </div>
-  <div class="stx-stat">
+  </div></div>
+  <div class="col-md-4"><div class="stx-stat">
     <div class="stx-stat-label"><i class="bi bi-collection stat-icon"></i>总备份记录</div>
     <div class="stx-stat-value" id="st_total_records">0</div>
-  </div>
+  </div></div>
 </div>
 
 <!-- 超长备份 -->
 <div class="page-card mt-3">
-  <div class="d-flex justify-content-between align-items-center mb-2">
-    <div>
-      <div class="stx-card-title" id="longTitle">超长备份</div>
-      <div class="quality-sub" id="longTableTitle"></div>
-    </div>
+  <div class="card-section-title">
+    <i class="bi bi-hourglass-split"></i> <span id="longTitle">超长备份</span>
+    <span class="head-hint" id="longTableTitle"></span>
   </div>
   <div class="table-responsive">
     <table class="stx-table align-middle mb-0">
@@ -55,11 +53,9 @@
 
 <!-- 超频备份 -->
 <div class="page-card mt-3">
-  <div class="d-flex justify-content-between align-items-center mb-2">
-    <div>
-      <div class="stx-card-title" id="freqTitle">超频备份</div>
-      <div class="quality-sub" id="freqTableTitle"></div>
-    </div>
+  <div class="card-section-title">
+    <i class="bi bi-lightning-charge"></i> <span id="freqTitle">超频备份</span>
+    <span class="head-hint" id="freqTableTitle"></span>
   </div>
   <div class="table-responsive">
     <table class="stx-table align-middle mb-0">
@@ -80,8 +76,8 @@
         <button type="button" class="stx-modal-x" data-close aria-label="关闭"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="stx-modal-body">
-        <div class="row g-3">
-          <div class="col-md-6">
+        <div class="form-grid">
+          <div class="fg-6 form-field">
             <label class="stx-label">超长判定规则</label>
             <select class="stx-select" id="th_long_rule" onchange="updateThresholdsPreview()">
               <option value="speed">按速度（数据量/预期速度）</option>
@@ -89,23 +85,23 @@
               <option value="both">两者任一</option>
             </select>
           </div>
-          <div class="col-md-6">
+          <div class="fg-6 form-field">
             <label class="stx-label">固定超长阈值（分钟）</label>
             <input class="stx-input" id="th_long_minutes" type="number" min="1" oninput="updateThresholdsPreview()">
           </div>
-          <div class="col-md-6">
+          <div class="fg-6 form-field">
             <label class="stx-label">预期速度（GB/h）</label>
             <input class="stx-input" id="th_expected_speed" type="number" min="1" oninput="updateThresholdsPreview()">
           </div>
-          <div class="col-md-6">
+          <div class="fg-6 form-field">
             <label class="stx-label">速度浮动容忍度（%）</label>
             <input class="stx-input" id="th_tolerance" type="number" min="0" oninput="updateThresholdsPreview()">
           </div>
-          <div class="col-md-6">
+          <div class="fg-6 form-field">
             <label class="stx-label">超频窗口（分钟）</label>
             <input class="stx-input" id="th_freq_window" type="number" min="1" oninput="updateThresholdsPreview()">
           </div>
-          <div class="col-md-6">
+          <div class="fg-6 form-field">
             <label class="stx-label">窗口内触发次数</label>
             <input class="stx-input" id="th_freq_count" type="number" min="2" oninput="updateThresholdsPreview()">
           </div>

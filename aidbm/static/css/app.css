@@ -773,6 +773,19 @@ textarea.form-control { height: auto; padding: 8px 12px; }
 .auto-fab.is-off {
   opacity: .55;
 }
+/* 流式变体（iframe 壳内收进 toolbar-actions）：不再 fixed，避免盖住页头按钮 */
+.auto-fab.auto-fab--flow {
+  position: static;
+  z-index: auto;
+  box-shadow: none;
+}
+/* 壳内未找到 toolbar 收纳点时的兜底：左下角浮动，不遮页头与右下角部署胶囊 */
+html.aidbm-inframe .auto-fab:not(.auto-fab--flow) {
+  top: auto;
+  bottom: 14px;
+  right: auto;
+  left: 14px;
+}
 .auto-fab.is-spin i {
   animation: auto-refresh-spin .9s linear;
 }
@@ -2054,3 +2067,123 @@ body, .main, .card, .page-card, .stx-table, .modal-content, .form-control,
 .stx-table tbody td { padding: var(--bs-table-cell-padding-y, 10px) var(--bs-table-cell-padding-x, 12px);
   border-bottom: 1px solid var(--border-base); }
 /* ===== stx-table 视觉桥接 结束 ===== */
+
+/* ============================================================
+   多页签工作台：帧内页面适配（2026-12-14 页签化改造）
+   功能页被 /workspace 壳以 iframe 加载时，base.html 引导脚本给
+   <html> 加 .aidbm-inframe：侧栏 / 主题 / 语言 / 通知由壳统一提供，
+   帧内只保留页面本体（页级自动刷新按钮保留）。
+   ============================================================ */
+html.aidbm-inframe .sidebar,
+html.aidbm-inframe .sidebar-overlay { display: none !important; }
+html.aidbm-inframe .content {
+  margin-left: 0 !important;
+  /* 帧内悬浮按钮已隐藏，去掉顶层为 FAB 预留的 +30px 顶垫，
+     避免页签条与页面内容之间出现一大块空白 */
+  padding-top: var(--space-lg);
+}
+html.aidbm-inframe .theme-fab,
+html.aidbm-inframe .lang-fab,
+html.aidbm-inframe .notif-fab,
+html.aidbm-inframe .notif-panel { display: none !important; }
+/* 桥接层注入的「组件部署」胶囊：帧内隐藏，只保留壳层一个，避免右下角重叠 */
+html.aidbm-inframe #pgdeploy-nav-fab { display: none !important; }
+
+/* ============================================================
+   统一布局规范（2026-12-14 用户反馈：对象存储页布局乱、全站页面布局不统一）
+   规范 markup：.toolbar 页头（.page-title + .page-sub + 右侧操作）/
+   .page-card + .card-section-title 分区卡 / .stx-stat 统计卡 /
+   .form-grid + .fg-N 表单网格。
+   存量 markup 族（.page-header / .stx-card-head / row-col 统计小卡）
+   在本块收敛到同一视觉基线——旧页不改 markup 也获得统一节奏；
+   新页一律直接用规范 markup。颜色/间距一律引用 Tokens。
+   ============================================================ */
+
+/* 1) 页头：.page-header 收敛到 .toolbar 节奏（去掉分隔横带，副标题同 .page-sub） */
+.page-header { margin-bottom: var(--space-lg); padding-bottom: 0; border-bottom: 0; }
+.page-header .page-title { margin-bottom: var(--space-xs); }
+.page-header p { margin: 0; font-size: var(--font-size-base); color: var(--text-secondary); }
+/* 页头标题图标统一主色（toolbar / page-header 两族一致） */
+.toolbar .page-title > .bi { color: var(--primary); font-size: var(--font-size-xl); }
+/* 页头右侧操作槽：按钮成组紧凑排列。toolbar 的 space-between 只应作用于
+   「标题块 vs 操作块」两个子元素；按钮裸挂为兄弟子元素会被摊开整行 */
+.toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+
+/* 2) 分区头：.stx-card-head 收敛到 .card-section-title（内联标题行，不再分隔横带） */
+.stx-card-head {
+  padding: var(--space-lg) var(--space-lg) 0;
+  margin-bottom: var(--space-md);
+  border-bottom: 0;
+  min-height: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+  flex-wrap: wrap;
+}
+.stx-card-head > .bi,
+.stx-card-head > span > .bi { color: var(--primary); font-size: 18px; }
+.stx-card-head + .stx-card-body { padding-top: 0; }
+/* 裸 head（图标+标题+提示）被组件默认 space-between 撑成三段居中：
+   收敛为左起紧凑排列；显式声明 justify 工具类的 head 保持原意图 */
+.stx-card-head:not(.justify-content-between) { justify-content: flex-start; }
+.stx-card-head + .collapse > .stx-card-body { padding-top: 0; }
+/* 存量标题行内的旧提示 span（text-muted small）不继承标题粗体 */
+.stx-card-head .text-muted.small,
+.card-section-title .text-muted.small { font-weight: var(--weight-normal); }
+/* 标题行提示文案与右侧操作槽（两个分区族共用） */
+.card-section-title .head-hint,
+.stx-card-head .head-hint {
+  font-size: var(--font-size-xs); color: var(--text-muted); font-weight: var(--weight-normal);
+}
+.card-section-title .head-actions,
+.stx-card-head .head-actions {
+  margin-left: auto; display: flex; align-items: center; gap: var(--space-sm);
+  font-size: var(--font-size-sm); font-weight: var(--weight-normal);
+}
+
+/* 3) 统计卡：row-col 小卡（.stx-card.h-100）收敛到 .stx-stat 字号（26px 粗数字 + xs 标签） */
+.stx-card.h-100 .stx-card-body > .text-muted.small {
+  font-size: var(--font-size-xs); color: var(--text-secondary); font-weight: 500;
+}
+.stx-card.h-100 .stx-card-body > .fs-5,
+.stx-card.h-100 .stx-card-body > .fs-6 {
+  font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums;
+}
+
+/* 4) 表单网格：12 列等分 grid，跨行列边界对齐；替代 Bootstrap row/col 手拼列宽。
+   用法：<div class="form-grid"><div class="fg-3 form-field">label+控件+hint</div>…</div> */
+.form-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--space-md); }
+.form-grid > .fg-1 { grid-column: span 1; }
+.form-grid > .fg-2 { grid-column: span 2; }
+.form-grid > .fg-3 { grid-column: span 3; }
+.form-grid > .fg-4 { grid-column: span 4; }
+.form-grid > .fg-5 { grid-column: span 5; }
+.form-grid > .fg-6 { grid-column: span 6; }
+.form-grid > .fg-7 { grid-column: span 7; }
+.form-grid > .fg-8 { grid-column: span 8; }
+.form-grid > .fg-12 { grid-column: span 12; }
+.form-grid > .fg-full { grid-column: 1 / -1; }
+.form-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.form-field > .stx-label { margin: 0; }
+/* 勾选/开关行：与输入行同高对齐；--col 为竖排多勾选 */
+.form-checks {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--space-sm) var(--space-md); min-height: 38px;
+}
+.form-checks--col { flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; }
+/* .stx-check 内的复选框规则（15×15）特异性高于 .stx-switch（38×21），
+   开关被压成 15px 后滑块溢出遮住标签首字：此处恢复开关尺寸 */
+.stx-check input.stx-switch { width: 38px; height: 21px; }
+/* 表单操作栏：整行 + 顶部分隔，状态文案靠右 */
+.form-actions {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--space-sm); padding-top: var(--space-md); border-top: 1px solid var(--border-base);
+}
+.form-sep { grid-column: 1 / -1; height: 1px; border: 0; margin: 0; background: var(--border-base); }
+@media (max-width: 992px) {
+  .form-grid > [class*="fg-"] { grid-column: span 6; }
+  .form-grid > .fg-12, .form-grid > .fg-full { grid-column: 1 / -1; }
+}
+@media (max-width: 576px) {
+  .form-grid > [class*="fg-"] { grid-column: 1 / -1; }
+}

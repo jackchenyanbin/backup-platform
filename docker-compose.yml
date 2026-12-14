@@ -5,8 +5,8 @@
 services:
   platform:
     build: .
-    image: pgdeploy-platform:3.13.0
-    container_name: pgdeploy-platform
+    image: deploy-backup-platform:3.13.0
+    container_name: deploy-backup-platform
     ports:
       - "8765:8765"
     volumes:

@@ -23,50 +23,57 @@
 .dr-biz-hint{color:var(--text-muted);font-style:normal}
 #drMapWrap{min-height:520px}
 </style>
-<div class="page-card mb-3">
-  <div class="d-flex align-items-center mb-2">
-    <h5 class="mb-0"><i class="bi bi-shield-fill-check me-2"></i>容灾总览</h5>
-    <span class="stx-badge stx-badge--outline ms-2" id="drGenAt">—</span>
-    <div class="ms-auto d-flex gap-2">
-      <a class="stx-btn stx-btn--sm stx-btn--outline" href="/dr-link">容灾链路</a>
-      <a class="stx-btn stx-btn--sm stx-btn--outline" href="/dr-inspection"><i class="bi bi-clipboard2-pulse me-1"></i>容灾巡检</a>
-      <a class="stx-btn stx-btn--sm" href="/dr-switch"><i class="bi bi-lightning-charge me-1"></i>一键切换</a>
-    </div>
+<div class="toolbar">
+  <div>
+    <div class="page-title"><i class="bi bi-shield-fill-check"></i> 容灾总览
+      <span class="stx-badge stx-badge--outline ms-2" id="drGenAt">—</span></div>
   </div>
-  <div class="row g-3" id="drKpi">
-    <div class="col"><div class="stx-card p-3"><div class="text-muted small">容灾业务</div><div class="fs-4" id="kpiLinks">—</div></div></div>
-    <div class="col"><div class="stx-card p-3"><div class="text-muted small">复制正常</div><div class="fs-4 text-success" id="kpiHealthy">—</div></div></div>
-    <div class="col"><div class="stx-card p-3"><div class="text-muted small">异常链路</div><div class="fs-4" id="kpiBad">—</div></div></div>
-    <div class="col"><div class="stx-card p-3"><div class="text-muted small">生产承载</div><div class="fs-4" id="kpiPrimary">—</div></div></div>
-    <div class="col"><div class="stx-card p-3"><div class="text-muted small">容灾承载</div><div class="fs-4" id="kpiStandby">—</div></div></div>
-    <div class="col"><div class="stx-card p-3"><div class="text-muted small">最近切换 RTO</div><div class="fs-4" id="kpiRto">—</div></div></div>
+  <div class="toolbar-actions">
+    <a class="stx-btn stx-btn--sm stx-btn--outline" href="/dr-link">容灾链路</a>
+    <a class="stx-btn stx-btn--sm stx-btn--outline" href="/dr-inspection"><i class="bi bi-clipboard2-pulse me-1"></i>容灾巡检</a>
+    <a class="stx-btn stx-btn--sm" href="/dr-switch"><i class="bi bi-lightning-charge me-1"></i>一键切换</a>
   </div>
-  <div class="row g-3 mt-0">
-    <div class="col-6 col-md-4"><div class="stx-card p-3">
-      <div class="text-muted small">演练合规率（近 30 天）</div>
-      <div class="fs-4" id="kpiDrillRate">—</div>
-      <div class="small text-muted" id="kpiDrillSub">—</div>
-    </div></div>
-    <div class="col-6 col-md-4"><div class="stx-card p-3">
-      <div class="text-muted small">切换成功率（近 30 天）</div>
-      <div class="fs-4" id="kpiSwitchRate">—</div>
-      <div class="small text-muted" id="kpiSwitchSub">—</div>
-    </div></div>
-    <div class="col-6 col-md-4"><div class="stx-card p-3">
-      <div class="text-muted small">平均 RTO（近 30 天）</div>
-      <div class="fs-4" id="kpiAvgRto">—</div>
-      <div class="small text-muted" id="kpiAvgRtoSub">—</div>
-    </div></div>
-  </div>
+</div>
+
+<div class="row g-2 mb-3" id="drKpi">
+  <div class="col-6 col-md-4 col-xl-2"><div class="stx-stat">
+    <div class="stx-stat-label">容灾业务</div><div class="stx-stat-value" id="kpiLinks">—</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="stx-stat stx-stat--ok">
+    <div class="stx-stat-label">复制正常</div><div class="stx-stat-value text-success" id="kpiHealthy">—</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="stx-stat">
+    <div class="stx-stat-label">异常链路</div><div class="stx-stat-value" id="kpiBad">—</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="stx-stat">
+    <div class="stx-stat-label">生产承载</div><div class="stx-stat-value" id="kpiPrimary">—</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="stx-stat">
+    <div class="stx-stat-label">容灾承载</div><div class="stx-stat-value" id="kpiStandby">—</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="stx-stat">
+    <div class="stx-stat-label">最近切换 RTO</div><div class="stx-stat-value" id="kpiRto">—</div></div></div>
+</div>
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-4"><div class="stx-stat">
+    <div class="stx-stat-label">演练合规率（近 30 天）</div>
+    <div class="stx-stat-value" id="kpiDrillRate">—</div>
+    <div class="stx-stat-meta" id="kpiDrillSub">—</div>
+  </div></div>
+  <div class="col-6 col-md-4"><div class="stx-stat">
+    <div class="stx-stat-label">切换成功率（近 30 天）</div>
+    <div class="stx-stat-value" id="kpiSwitchRate">—</div>
+    <div class="stx-stat-meta" id="kpiSwitchSub">—</div>
+  </div></div>
+  <div class="col-6 col-md-4"><div class="stx-stat">
+    <div class="stx-stat-label">平均 RTO（近 30 天）</div>
+    <div class="stx-stat-value" id="kpiAvgRto">—</div>
+    <div class="stx-stat-meta" id="kpiAvgRtoSub">—</div>
+  </div></div>
 </div>
 
 <div class="row g-3 mb-3">
   <!-- 地图 -->
   <div class="col-lg-8">
     <div class="page-card h-100">
-      <div class="d-flex align-items-center mb-1">
-        <h6 class="text-muted mb-0"><i class="bi bi-geo-alt me-1"></i>生产 / 容灾站点分布（省级地图，按链路配置的城市经纬度定位）</h6>
-        <span class="ms-auto small text-muted" id="mapHint">点击站点或清单行可下钻业务明细 · 支持缩放/拖拽</span>
+      <div class="card-section-title d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-geo-alt"></i> 生产 / 容灾站点分布（省级地图，按链路配置的城市经纬度定位）</span>
+        <span class="head-hint" id="mapHint">点击站点或清单行可下钻业务明细 · 支持缩放/拖拽</span>
       </div>
       <div class="position-relative" id="drMapWrap">
         <div id="drMap" style="height:520px"></div>
@@ -100,8 +107,8 @@
   <!-- 业务清单 -->
   <div class="col-lg-4">
     <div class="page-card h-100">
-      <div class="d-flex align-items-center mb-2">
-        <h6 class="text-muted mb-0"><i class="bi bi-list-task me-1"></i>容灾业务清单</h6>
+      <div class="card-section-title">
+        <i class="bi bi-list-task"></i> 容灾业务清单
         <span class="stx-badge stx-badge--outline ms-2" id="bizCount">0</span>
       </div>
       <div id="bizList" style="max-height:560px;overflow-y:auto">
@@ -112,37 +119,41 @@
 </div>
 
 <div class="page-card">
-  <h6 class="text-muted mb-2"><i class="bi bi-clock-history me-1"></i>最近切换作业</h6>
+  <div class="card-section-title d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-clock-history"></i> 最近切换作业</span>
+    <div class="head-actions">
+      <a class="stx-btn stx-btn--sm stx-btn--outline" href="/api/dr/switch-runs/export?format=csv&amp;days=30">
+        <i class="bi bi-filetype-csv me-1"></i>导出 CSV</a>
+      <a class="stx-btn stx-btn--sm stx-btn--outline" href="/api/dr/switch-runs/export?format=xlsx&amp;days=30">
+        <i class="bi bi-filetype-xls me-1"></i>导出 Excel</a>
+    </div>
+  </div>
   <div class="table-responsive">
     <table class="stx-table stx-table--compact align-middle mb-0">
       <thead class=""><tr><th style="width:60px">#</th><th>链路</th><th>方向</th><th>范围</th><th>状态</th><th>RTO</th><th>时间</th><th class="text-end">明细</th></tr></thead>
       <tbody id="drRunTable"><tr><td colspan="8" class="text-center text-muted py-3">暂无切换记录</td></tr></tbody>
     </table>
   </div>
-  <div class="d-flex gap-2 mt-2">
-    <a class="stx-btn stx-btn--sm stx-btn--outline" href="/api/dr/switch-runs/export?format=csv&amp;days=30">
-      <i class="bi bi-filetype-csv me-1"></i>导出 CSV</a>
-    <a class="stx-btn stx-btn--sm stx-btn--outline" href="/api/dr/switch-runs/export?format=xlsx&amp;days=30">
-      <i class="bi bi-filetype-xls me-1"></i>导出 Excel</a>
-  </div>
 </div>
 
 <div class="page-card">
-  <div class="d-flex align-items-center mb-2 flex-wrap gap-2">
-    <h6 class="text-muted mb-0"><i class="bi bi-clock-history me-1"></i>容灾事件时间线</h6>
-    <div class="stx-btn-group ms-auto" id="drTlFilter">
-      <button class="stx-btn stx-btn--outline active" data-kind="">全部</button>
-      <button class="stx-btn stx-btn--outline" data-kind="switch">切换</button>
-      <button class="stx-btn stx-btn--outline" data-kind="drill">演练</button>
-      <button class="stx-btn stx-btn--outline" data-kind="inspection">巡检</button>
-      <button class="stx-btn stx-btn--outline" data-kind="alert">告警</button>
-      <button class="stx-btn stx-btn--outline" data-kind="gap">目标</button>
+  <div class="card-section-title d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-clock-history"></i> 容灾事件时间线</span>
+    <div class="head-actions">
+      <div class="stx-btn-group" id="drTlFilter">
+        <button class="stx-btn stx-btn--outline active" data-kind="">全部</button>
+        <button class="stx-btn stx-btn--outline" data-kind="switch">切换</button>
+        <button class="stx-btn stx-btn--outline" data-kind="drill">演练</button>
+        <button class="stx-btn stx-btn--outline" data-kind="inspection">巡检</button>
+        <button class="stx-btn stx-btn--outline" data-kind="alert">告警</button>
+        <button class="stx-btn stx-btn--outline" data-kind="gap">目标</button>
+      </div>
+      <select class="stx-select stx-select--sm" id="drTlDays" style="width:110px">
+        <option value="7">近 7 天</option>
+        <option value="14" selected>近 14 天</option>
+        <option value="30">近 30 天</option>
+      </select>
     </div>
-    <select class="stx-select stx-select--sm" id="drTlDays" style="width:110px">
-      <option value="7">近 7 天</option>
-      <option value="14" selected>近 14 天</option>
-      <option value="30">近 30 天</option>
-    </select>
   </div>
   <div id="drTimeline"><div class="text-center text-muted py-4 small">加载中…</div></div>
 </div>
@@ -520,7 +531,7 @@
     el("kpiHealthy").textContent = okN;
     var bad = el("kpiBad");
     bad.textContent = badN;
-    bad.className = "fs-4 " + (badN ? "text-danger" : "text-success");
+    bad.className = "stx-stat-value " + (badN ? "text-danger" : "text-success");
     el("kpiPrimary").textContent = priN;
     el("kpiStandby").textContent = stdN;
     var last = (runs || []).filter(function (r) { return r.status === "success"; })[0];
@@ -551,14 +562,14 @@
     BKP.api("GET", "/api/dr/compliance?days=30").then(function (d) {
       var dr = el("kpiDrillRate");
       dr.textContent = d.drill_total ? (d.drill_rate || 0) + "%" : "—";
-      dr.className = "fs-4 " + (d.drill_total
+      dr.className = "stx-stat-value " + (d.drill_total
         ? (d.drill_rate >= 60 ? "text-success" : "text-warning") : "");
       el("kpiDrillSub").textContent = d.drill_total
         ? (d.drill_pass + " / " + d.drill_total + " " + T("次演练达标（60 分及格）"))
         : T("近 30 天无已完成演练");
       var sr = el("kpiSwitchRate");
       sr.textContent = d.switch_total ? (d.switch_rate || 0) + "%" : "—";
-      sr.className = "fs-4 " + (d.switch_total
+      sr.className = "stx-stat-value " + (d.switch_total
         ? (d.switch_rate >= 90 ? "text-success" : "text-warning") : "");
       el("kpiSwitchSub").textContent = d.switch_total
         ? (d.switch_ok + " / " + d.switch_total + " " + T("次切换成功（不含试运行）"))
