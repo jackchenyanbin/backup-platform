@@ -1,0 +1,11 @@
+schema_version: 1
+module_path: ui_templates_static
+title: 备份管理平台前端模板与静态资源
+scope:
+    - templates/
+    - static/
+source_files: []
+depends_on: []
+related_to:
+    - path: api_layer
+    - path: docs

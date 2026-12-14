@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: ""
+title: 数据库备份平台（Backup Platform）
+scope:
+    - README.md
+    - .gitignore
+    - app.py
+    - run.py
+    - auth.py
+    - config.py
+    - init_db.py
+    - backup_platform.spec
+    - start.sh
+    - cookies.txt
+    - login.json
+    - mixed_task.json
+    - probe_oracle_expdp.py
+    - probe_oracle_min.py
+    - probe_oracle_real.py
+    - probe_oracle_rman.py
+    - repro_mysql_restore.py
+    - requirements.txt
+source_files: []
+depends_on: []
+related_to: []

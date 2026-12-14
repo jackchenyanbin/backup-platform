@@ -1,0 +1,8 @@
+schema_version: 1
+module_path: skills
+title: 数据库备份技能定义集
+scope:
+    - skills/
+source_files: []
+depends_on: []
+related_to: []
