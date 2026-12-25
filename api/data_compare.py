@@ -165,7 +165,7 @@ def dc_export_report(report_id: int):
             w.writerow([tbl, d.get("op") or d.get("type"),
                         json.dumps(d.get("pk"), ensure_ascii=False) if d.get("pk") else "",
                         json.dumps(d, ensure_ascii=False)[:500]])
-        data = io.BytesIO(b"\ufeff" + buf.getvalue().encode("utf-8"))
+        data = io.BytesIO(b"\xef\xbb\xbf" + buf.getvalue().encode("utf-8"))
         return send_file(data, mimetype="text/csv; charset=utf-8", as_attachment=True,
                          download_name=base + ".csv")
 

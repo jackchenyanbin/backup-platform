@@ -6506,6 +6506,37 @@ window.I18N = (function () {
     "只有标「可备份」的平台才有真实数据面（快照/导出/恢复）；标「仅纳管」的只做连通探测与资产发现，备份会如实拒绝。未接入的平台列出接入路线，需现场接口文档与联调。": "Only platforms marked “Can back up” have a real data path (snapshot / export / restore); those marked “Inventory only” just do connectivity checks and asset discovery, and backups are refused honestly. Platforms not yet integrated list their integration route and require on-site API docs and joint debugging.",
   });
 
+  // 多页签工作台（/workspace 壳）：页签操作菜单 / 工具栏按钮 / 提示文案（2026-12-25）
+  // 右键菜单用短版文案（刷新页签 / 关闭当前…），工具栏下拉菜单用长版（刷新当前页签 /
+  // 关闭当前页签…），两套并存故均收录；aria-label 由 tabs.js 的 localizeAria() 经
+  // window.T 本地化（i18n 的 walk 只自动翻译 title / placeholder）。
+  Object.assign(EN, {
+    "AIDBM · 工作台": "AIDBM · Workspace",
+    "页签": "Tabs",
+    "页签操作": "Tab actions",
+    "页签上限": "Tab limit",
+    "刷新当前页签": "Refresh current tab",
+    "刷新页签": "Refresh tab",
+    "锁定页签": "Lock tab",
+    "解锁页签": "Unlock tab",
+    "关闭当前页签": "Close current tab",
+    "关闭当前": "Close current tab",
+    "关闭左侧页签": "Close tabs to the left",
+    "关闭左侧": "Close tabs to the left",
+    "关闭右侧页签": "Close tabs to the right",
+    "关闭右侧": "Close tabs to the right",
+    "关闭其他页签": "Close other tabs",
+    "关闭其他": "Close other tabs",
+    "关闭所有页签": "Close all tabs",
+    "关闭所有": "Close all tabs",
+    "可设 2–50，全局最大 50；超限时自动关闭最久未用页签": "Set 2-50 (global max 50); the least recently used tab closes automatically when the limit is exceeded",
+    "页签数已达上限": "Tab limit reached",
+    "已自动关闭最久未使用页签": "auto-closed the least recently used tab(s)",
+    "页签上限已设为": "Tab limit set to",
+    "（全局最大 50）": " (global max 50)",
+  });
+
+
   return {
     t: t,
     apply: apply,

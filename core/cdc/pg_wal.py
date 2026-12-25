@@ -216,7 +216,7 @@ class PostgresWALDaemon(CDCDaemon):
 
     @classmethod
     def _client_lib_dir(cls, client_path: str) -> str:
-        """推断客户端配套的 libpq 目录（**自验证**：候选目录必须真能加载）。
+        r"""推断客户端配套的 libpq 目录（**自验证**：候选目录必须真能加载）。
 
         判定要点：
 

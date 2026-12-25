@@ -569,7 +569,7 @@ class DbMigrationEngine:
                 pass
 
     def _ensure_target_db(self, plan: dict) -> tuple:
-        """目标库不存在时自动创建。
+        r"""目标库不存在时自动创建。
 
         - MySQL/MariaDB：``CREATE DATABASE \```name\`` CHARACTER SET utf8mb4``；
         - PostgreSQL/金仓：连维护库（postgres/test）执行 ``CREATE DATABASE "name"``

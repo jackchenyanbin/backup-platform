@@ -1,0 +1,331 @@
+/* =============================================================
+   多页签工作台（/workspace 壳）— 页签条 / iframe 容器 / 页签菜单
+   仅 workspace.html 引入；帧内页面适配在 app.css（.aidbm-inframe）。
+   颜色 / 间距 / 圆角一律引用 app.css Design Tokens（明暗主题自动适配）。
+   ============================================================= */
+
+/* 壳内容区：页签条 +  iframe 容器占满视口剩余高度 */
+body[data-page="workspace"] .content {
+  padding-left: var(--space-md);
+  padding-right: var(--space-md);
+  padding-bottom: var(--space-md);
+  height: 100vh;
+}
+body[data-page="workspace"] .content-inner { min-height: 0; }
+
+/* ---------- 页签条 ---------- */
+.tabbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex: 0 0 auto;
+  background: var(--card-bg);
+  border: 1px solid var(--border-base);
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: 6px 8px;
+}
+.tabbar-scroll {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.tabbar-scroll::-webkit-scrollbar { height: 4px; }
+.tabbar-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong); border-radius: 999px;
+}
+.tab-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  max-width: 180px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.tab-item:hover { background: var(--sidebar-hover); color: var(--text-primary); }
+.tab-item.active {
+  background: var(--primary-bg);
+  border-color: var(--primary);
+  color: var(--primary-hover);
+  font-weight: var(--weight-medium);
+}
+html[data-theme="dark"] .tab-item.active {
+  background: rgba(13, 148, 136, .16);
+  color: #5EEAD4;
+}
+.tab-item .tab-ico { font-size: 14px; }
+.tab-item .tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px; height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  opacity: .55;
+  cursor: pointer;
+  font-size: 13px;
+}
+.tab-close:hover { background: var(--error); color: #fff; opacity: 1; }
+/* 锁定态：关闭按钮位改为锁图标（点击解锁），悬停用主色而非关闭红以示区别 */
+.tab-close[data-locked="1"] { opacity: .85; }
+.tab-close[data-locked="1"]:hover { background: var(--primary); color: #fff; opacity: 1; }
+html[data-theme="dark"] .tab-close[data-locked="1"]:hover { background: #0D9488; color: #04211E; }
+
+/* ---------- 页签条右侧工具 ---------- */
+.tabbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.tab-count {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.tab-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px; height: 30px;
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-md);
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 14px;
+}
+.tab-tool-btn:hover { color: var(--primary); border-color: var(--primary); }
+
+/* ---------- 页签操作下拉菜单 ---------- */
+.tabbar-menu-wrap { position: relative; }
+.tab-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 216px;
+  display: none;
+  background: var(--card-bg);
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  padding: 6px;
+  z-index: 1060;
+}
+.tab-menu.show { display: block; }
+.tab-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.tab-menu-item i { font-size: 14px; color: var(--text-secondary); }
+.tab-menu-item:hover:not(:disabled) { background: var(--sidebar-hover); }
+.tab-menu-item:disabled { opacity: .45; cursor: not-allowed; }
+.tab-menu-sep { height: 1px; background: var(--border-base); margin: 6px 4px; }
+.tab-max-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 4px;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+.tab-max-row input {
+  width: 64px; height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+.tab-max-save {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: #fff;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+.tab-max-save:hover { background: var(--primary-hover); }
+.tab-max-hint {
+  padding: 0 10px 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* ---------- 右键上下文菜单（fixed，随鼠标定位） ---------- */
+.tab-ctx {
+  position: fixed;
+  display: none;
+  min-width: 168px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-base);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  padding: 6px;
+  z-index: 2000;
+}
+.tab-ctx.show { display: block; }
+
+/* ---------- iframe 容器：占满剩余高度，页签保活（隐藏不销毁） ---------- */
+.tab-frames {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 1px solid var(--border-base);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--page-bg);
+  overflow: hidden;
+}
+.tab-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: none;
+  background: var(--page-bg);
+}
+.tab-frame.active { display: block; }
+
+/* ---------- 顶部居中提示（工作台壳专用 toast） ----------
+   对齐工作台视觉语言：card-bg 底 + border-base 描边 + radius-lg（与页签下拉菜单同级）
+   + 4px 语义左强调条（同 .card-stat-warning / .rule-summary）+ 语义浅色圆角方块图标胶囊
+   （同 .stat-icon）+ 底部倒计时条。容器 pointer-events:none，浮于页签栏之上也不拦截点击
+   （不遮挡切换/关闭/锁定）。颜色/圆角/阴影/字号一律引用 app.css Design Tokens。 */
+.tab-toast-host {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 2080;              /* 高于右键菜单(2000)/页签菜单(1060)/悬浮按钮(104x) */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-top: 16px;
+  pointer-events: none;       /* 关键：不遮挡下方页签栏与内容的交互 */
+}
+.tab-toast {
+  position: relative;
+  overflow: hidden;           /* 让左强调条与底部倒计时条随圆角裁切 */
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(560px, calc(100vw - 48px));
+  padding: 11px 16px 12px;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--border-base);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-14px) scale(.96);
+  transition: opacity .26s ease, transform .26s cubic-bezier(.16, 1, .3, 1), visibility .26s;
+}
+.tab-toast.show { opacity: 1; visibility: visible; transform: translateY(0) scale(1); }
+.tab-toast.is-out { opacity: 0; transform: translateY(-10px) scale(.98); }
+/* 重复触发（已显示中）时的轻微脉动，提示“文案已更新”而非新增一条 */
+.tab-toast.is-update { animation: tab-toast-nudge .28s ease; }
+@keyframes tab-toast-nudge {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(0) scale(1.02); }
+  100% { transform: translateY(0) scale(1); }
+}
+.tab-toast-ico {
+  flex: 0 0 auto;
+  width: 24px; height: 24px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-md);   /* 圆角方块，同 .stat-icon 语言 */
+  font-size: 14px;
+  background: var(--primary-bg);
+  color: var(--primary);
+}
+.tab-toast-msg { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.tab-toast.is-update .tab-toast-msg { animation: tab-toast-msg-in .24s ease; }
+@keyframes tab-toast-msg-in { from { opacity: .3; } to { opacity: 1; } }
+/* 底部倒计时条：随自动消失计时收缩，给出“何时消失”的可视反馈 */
+.tab-toast::after {
+  content: "";
+  position: absolute;
+  left: 0; bottom: 0;
+  height: 2px; width: 100%;
+  background: var(--primary);
+  opacity: .55;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.tab-toast.timing::after { animation: tab-toast-timer 3.2s linear forwards; }
+@keyframes tab-toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* 语义色：左强调条 + 图标胶囊 + 倒计时条随 kind 变化（取值同 .card-stat / .badge） */
+.tab-toast[data-kind="success"] { border-left-color: var(--success); }
+.tab-toast[data-kind="success"] .tab-toast-ico { background: var(--success-light); color: var(--success); }
+.tab-toast[data-kind="success"]::after { background: var(--success); }
+.tab-toast[data-kind="warning"] { border-left-color: var(--warning); }
+.tab-toast[data-kind="warning"] .tab-toast-ico { background: var(--warning-light); color: var(--warning); }
+.tab-toast[data-kind="warning"]::after { background: var(--warning); }
+.tab-toast[data-kind="danger"] { border-left-color: var(--error); }
+.tab-toast[data-kind="danger"] .tab-toast-ico { background: var(--error-light); color: var(--error); }
+.tab-toast[data-kind="danger"]::after { background: var(--error); }
+.tab-toast[data-kind="info"] { border-left-color: var(--primary); }
+.tab-toast[data-kind="info"] .tab-toast-ico { background: var(--primary-bg); color: var(--primary); }
+.tab-toast[data-kind="info"]::after { background: var(--primary); }
+
+/* 深色主题：卡片阴影收紧，强调条/图标/倒计时条提亮至 400 级，保证深底可读与层级 */
+:root[data-theme="dark"] .tab-toast { box-shadow: 0 16px 30px -8px rgba(0, 0, 0, .6); }
+:root[data-theme="dark"] .tab-toast[data-kind="success"] { border-left-color: #34D399; }
+:root[data-theme="dark"] .tab-toast[data-kind="success"] .tab-toast-ico { color: #6EE7B7; }
+:root[data-theme="dark"] .tab-toast[data-kind="success"]::after { background: #34D399; }
+:root[data-theme="dark"] .tab-toast[data-kind="warning"] { border-left-color: #FBBF24; }
+:root[data-theme="dark"] .tab-toast[data-kind="warning"] .tab-toast-ico { color: #FCD34D; }
+:root[data-theme="dark"] .tab-toast[data-kind="warning"]::after { background: #FBBF24; }
+:root[data-theme="dark"] .tab-toast[data-kind="danger"] { border-left-color: #F87171; }
+:root[data-theme="dark"] .tab-toast[data-kind="danger"] .tab-toast-ico { color: #FCA5A5; }
+:root[data-theme="dark"] .tab-toast[data-kind="danger"]::after { background: #F87171; }
+:root[data-theme="dark"] .tab-toast[data-kind="info"] { border-left-color: #2DD4BF; }
+:root[data-theme="dark"] .tab-toast[data-kind="info"] .tab-toast-ico { color: #5EEAD4; }
+:root[data-theme="dark"] .tab-toast[data-kind="info"]::after { background: #2DD4BF; }
+/* 无障碍：减弱动效偏好下禁用位移/脉动/倒计时动画 */
+@media (prefers-reduced-motion: reduce) {
+  .tab-toast { transition: opacity .01s linear, visibility .01s; transform: none !important; }
+  .tab-toast.is-update,
+  .tab-toast.is-update .tab-toast-msg { animation: none !important; }
+  .tab-toast.timing::after { animation: none; }
+}
