@@ -12,4 +12,4 @@
 <dialog class="stx-modal stx-modal--lg" id="osJobModal"><div class="stx-modal-head"><h5>整机恢复作业单</h5></div><div class="stx-modal-body"><div class="stx-alert stx-alert--info small" id="osJobScope"></div><div class="table-responsive"><table class="stx-table stx-table--compact align-middle"><thead><tr><th style="width:64px">步骤</th><th>内容</th><th style="width:42%">命令模板</th></tr></thead><tbody id="osJobSteps"></tbody></table></div><h6 class="mt-3">可执行脚本骨架</h6><pre class="small bg-light p-2" id="osJobScript" style="max-height:260px;overflow:auto"></pre></div><footer class="stx-modal-foot"><button class="stx-btn stx-btn--outline" id="osJobCopy">复制脚本</button><button class="stx-btn" data-close>关闭</button></footer></dialog>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/test-records.js') }}?v=2026112101"></script><script src="{{ url_for('static', filename='js/os-backup.js') }}?v=2026120481"></script>{% endblock %}
+<script src="{{ url_for('static', filename='js/test-records.js') }}?v={{ asset_version }}"></script><script src="{{ url_for('static', filename='js/os-backup.js') }}?v={{ asset_version }}"></script>{% endblock %}

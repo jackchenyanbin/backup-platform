@@ -287,6 +287,24 @@ i.bi { line-height: 1; }
 }
 .sidebar .nav-link.logout { margin-top: auto; }
 
+/* 侧栏底部构建信息（平台版本 + 最新 Git 提交，base.html 注入） */
+.sidebar-build {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 6px 10px;
+  padding: 10px var(--space-md) 0;
+  border-top: 1px solid rgba(255, 255, 255, .08);
+  color: var(--sidebar-text-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: default;
+}
+.sidebar-build i { font-size: 14px; flex: 0 0 auto; }
+.sidebar-build-text { overflow: hidden; text-overflow: ellipsis; }
+.layout.sidebar-collapsed .sidebar-build { justify-content: center; padding-left: 0; padding-right: 0; }
+.layout.sidebar-collapsed .sidebar-build-text { opacity: 0; width: 0; overflow: hidden; }
+
 /* 收起态 Tooltip */
 .layout.sidebar-collapsed .sidebar .nav-link[title]:hover::after {
   content: attr(title);

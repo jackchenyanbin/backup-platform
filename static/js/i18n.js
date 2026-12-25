@@ -13,6 +13,10 @@
    ============================================================= */
 window.I18N = (function () {
   var EN = {
+    // ---- 构建信息（侧栏/登录页版本与 Git 提交，2026-12-26）----
+    "未知提交": "Unknown commit",
+    "Git 提交信息不可用（非 Git 环境或 git 命令不可用）": "Git commit info unavailable (not a Git checkout or git command unavailable)",
+
     "备份、恢复、克隆、存储及系统测试的执行结果与验收证据": "Execution results and acceptance evidence for backup, recovery, clone, storage and system tests",
     "测试记录": "Test records",
 

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}AIDBM · 工作台{% endblock %}
 {% block head_extra %}
-  <link href="/static/css/tabs.css?v=2026122503" rel="stylesheet">
+  <link href="/static/css/tabs.css?v={{ asset_version }}" rel="stylesheet">
 {% endblock %}
 {% block content %}
   <!-- 多页签工作台壳：侧栏 / 主题 / 语言 / 通知由 base.html 统一提供，
@@ -43,6 +43,6 @@
   <div class="tab-ctx" id="tabCtx" role="menu"></div>
 {% endblock %}
 {% block scripts %}
-  <script src="/static/js/tabs-core.js?v=2026122502"></script>
-  <script src="/static/js/tabs.js?v=2026122507"></script>
+  <script src="/static/js/tabs-core.js?v={{ asset_version }}"></script>
+  <script src="/static/js/tabs.js?v={{ asset_version }}"></script>
 {% endblock %}

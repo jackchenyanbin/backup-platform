@@ -84,6 +84,19 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # 构建信息（2026-12-26）：镜像内无 .git，版本戳与最新提交经 build-args
+      # 注入（core/build_info.py 消费，页面展示版本 + 最新 commit）
+      - name: Compute build info
+        id: buildinfo
+        run: |
+          set -uo pipefail
+          RAW_VER="${GITHUB_REF_NAME#v}"
+          echo "app_version=${RAW_VER%%-rerun*}" >> "$GITHUB_OUTPUT"
+          echo "git_commit=${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
+          echo "git_branch=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          echo "git_date=$(git log -1 --format=%cs 2>/dev/null || echo '')" >> "$GITHUB_OUTPUT"
+          echo "git_subject=$(git log -1 --format=%s 2>/dev/null | tr -d '\r\n' | cut -c1-72)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push
         if: steps.guard.outputs.skip != 'true'
         uses: docker/build-push-action@v6
@@ -92,6 +105,13 @@ jobs:
           push: true
           tags: ${{ steps.tags.outputs.all_tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.buildinfo.outputs.app_version }}
+            ASSET_VERSION=${{ steps.buildinfo.outputs.git_commit }}
+            GIT_COMMIT=${{ steps.buildinfo.outputs.git_commit }}
+            GIT_BRANCH=${{ steps.buildinfo.outputs.git_branch }}
+            GIT_DATE=${{ steps.buildinfo.outputs.git_date }}
+            GIT_SUBJECT=${{ steps.buildinfo.outputs.git_subject }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

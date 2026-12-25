@@ -7,7 +7,8 @@
 # 直连（连接测试/拉库列表/数据对比）默认走原生 Python 驱动，无需 Java；
 # JRE + JDBC 作为可选兜底通道（如 Oracle 11g 瘦模式不支持时）。
 # 元数据/备份/日志持久化到 /data 挂载卷。
-# 版本：4.0.0（2026-11-29）
+# 版本：由构建参数 APP_VERSION 注入（默认对齐 config.py 的 PLATFORM_VERSION，
+# CI 经 build-args 传入，不再在镜像内硬编码版本号）
 #
 # 【镜像自足：备份/恢复工具随镜像烘焙，启动即用（无需宿主机挂载）】
 # 构建前在平台机执行 scripts/docker_prep_tools.sh 生成 .docker-bake/，
@@ -35,7 +36,6 @@
 FROM python:3.11-slim-bookworm
 
 LABEL org.opencontainers.image.title="AIDBM" \
-      org.opencontainers.image.version="4.0.0" \
       org.opencontainers.image.description="AI 原生智能数据库灾备管理平台（离线运行）"
 
 ENV PYTHONUNBUFFERED=1 \
@@ -97,6 +97,24 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --retries 10 --timeout 60  -r requirements.txt \
     && pip install --no-cache-dir --retries 10 --timeout 60  jpype1 jaydebeapi
+
+# 构建信息注入（2026-12-26）：镜像内无 .git（.dockerignore 排除），版本戳与
+# 最新提交由 CI build-args 传入，core/build_info.py 经环境变量消费；
+# 未注入时自动回退（启动时间戳 / 「未知提交」），不影响运行。
+# ARG 声明在 apt/pip 重层之后，避免每次提交变化击穿依赖层缓存。
+ARG APP_VERSION="4.2.0"
+ARG ASSET_VERSION=""
+ARG GIT_COMMIT=""
+ARG GIT_BRANCH=""
+ARG GIT_DATE=""
+ARG GIT_SUBJECT=""
+LABEL org.opencontainers.image.version="${APP_VERSION}"
+ENV AIDBM_VERSION=${APP_VERSION} \
+    AIDBM_ASSET_VERSION=${ASSET_VERSION} \
+    AIDBM_GIT_COMMIT=${GIT_COMMIT} \
+    AIDBM_GIT_BRANCH=${GIT_BRANCH} \
+    AIDBM_GIT_DATE=${GIT_DATE} \
+    AIDBM_GIT_SUBJECT=${GIT_SUBJECT}
 
 # 再拷贝应用代码与资源（drivers/ JDBC 驱动 jar 供 JDBC 兜底通道加载）
 COPY app.py run.py init_db.py config.py auth.py start.sh ./

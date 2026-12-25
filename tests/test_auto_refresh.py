@@ -64,7 +64,21 @@ def test_data_compare_exposes_refresh_hook():
 
 
 def test_static_assets_bump_cache():
-    """改 JS/CSS 必须同步升缓存戳，否则用户浏览器永远拿旧文件。"""
+    """缓存戳已收敛为统一变量（2026-12-26）：模板不再硬编码 ?v=数字，
+    改由 core/build_info.get_asset_version 经 context_processor 注入，
+    避免多页面手工维护版本字符串漏改导致缓存不刷新。"""
     html = _read("templates", "base.html")
-    m = re.search(r"app\.js\?v=(\d+)", html)
-    assert m and int(m.group(1)) >= 2026112703, m.group(0) if m else "missing"
+    assert "app.js?v={{ asset_version }}" in html
+    # 全部页面模板都不得再出现硬编码数字版本戳
+    tpl_dir = os.path.join(ROOT, "templates")
+    for name in sorted(os.listdir(tpl_dir)):
+        if not name.endswith(".html"):
+            continue
+        src = _read("templates", name)
+        assert not re.search(r"[?&]v=\d+", src), \
+            "%s 仍有硬编码版本戳，应改用 {{ asset_version }}" % name
+    # 统一来源必须存在且被注入模板上下文
+    bi = _read("core", "build_info.py")
+    assert "def get_asset_version" in bi and "def get_git_commit" in bi
+    app_src = _read("app.py")
+    assert '"asset_version"' in app_src and '"git_commit"' in app_src

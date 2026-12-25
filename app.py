@@ -215,6 +215,12 @@ def create_app() -> Flask:
 
     @app.context_processor
     def _inject_bkp_meta():
+        # 构建信息（统一版本戳 + 最新 Git 提交）：core/build_info 内部已全量
+        # 容错并进程内缓存——git 不可用时 asset_version 回落启动时间戳、
+        # git_commit.available=False（页面显示「未知提交」），不阻塞渲染。
+        from core import build_info as _build_info
+        _asset_version = _build_info.get_asset_version()
+        _git_commit = _build_info.get_git_commit()
         # 品牌设置（Logo / 名称 / 首页大标题）：注入失败回落到内置默认，
         # 任何情况下页面都能渲染（自定义只影响观感，不该阻断登录/首页）。
         try:
@@ -232,6 +238,8 @@ def create_app() -> Flask:
             from core import license as license_mod
             return {"bkp_meta": build_meta(),
                     "platform_version": config.PLATFORM_VERSION,
+                    "asset_version": _asset_version,
+                    "git_commit": _git_commit,
                     "has_ai_agent": _has_ai_agent(),
                     "license_info": license_mod.get_license_info(),
                     # 全类型显示名（巡检/报表/记录页共用，避免页面显示 object_storage 这类原始 key）
@@ -241,6 +249,8 @@ def create_app() -> Flask:
             print(f"[startup] bkp_meta 注入失败（前端将回退到 /api/meta）: {e}")
             return {"bkp_meta": {},
                     "platform_version": config.PLATFORM_VERSION,
+                    "asset_version": _asset_version,
+                    "git_commit": _git_commit,
                     "has_ai_agent": _has_ai_agent(),
                     "license_info": {},
                     "db_type_names": dict(config.DB_DISPLAY_NAMES),

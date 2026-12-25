@@ -1644,7 +1644,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 {% block scripts %}
 <!-- 必须在 base.html 的 bkp-core.js 之后加载：本脚本依赖 BKP.api / BKP.esc -->
-<script src="/static/js/feature_access.js?v=2026121304"></script>
+<script src="/static/js/feature_access.js?v={{ asset_version }}"></script>
 <script>
 /* 数据安全摘要：证明这条防线作用在整个平台，而不是一个可选模块 */
 (function () {

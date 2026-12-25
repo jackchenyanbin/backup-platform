@@ -111,5 +111,5 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/sql_export_page.js') }}?v=2026112802"></script>
+<script src="{{ url_for('static', filename='js/sql_export_page.js') }}?v={{ asset_version }}"></script>
 {% endblock %}

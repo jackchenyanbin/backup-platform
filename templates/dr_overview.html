@@ -149,7 +149,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/vendor/echarts.min.js?v=2026120451"></script>
+<script src="/static/vendor/echarts.min.js?v={{ asset_version }}"></script>
 <script>
 (function () {
   var links = [], selected = null, timer = null, chart = null, mapReady = null;

@@ -24,6 +24,10 @@ else:
 # 产品正式名称与版本（对外 API 文档、健康检查、报告落款统一取这里，避免各处硬编码）。
 PLATFORM_NAME = os.environ.get("AIDBM_NAME", "AIDBM")
 PLATFORM_VERSION = os.environ.get("AIDBM_VERSION", "4.2.0")
+# 静态资源统一版本戳（模板 ?v={{ asset_version }} 的最高优先级来源）。
+# 留空 = 由 core/build_info.py 自动派生（Git 短 hash > 启动时间戳）；
+# 容器/离线包构建期通过环境变量或 config.json 注入固定值（见 Dockerfile ARG）。
+ASSET_VERSION = os.environ.get("AIDBM_ASSET_VERSION", "")
 
 # ---------- 路径 ----------
 BACKUP_ROOT = os.environ.get("BACKUP_ROOT", str(BASE_DIR / "backups"))

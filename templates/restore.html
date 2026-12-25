@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<link rel="stylesheet" href="/static/css/restore-center.css?v=2026120451">
+<link rel="stylesheet" href="/static/css/restore-center.css?v={{ asset_version }}">
 <div class="rc-shell">
   <header class="rc-header">
     <div><div class="rc-eyebrow">业务连续性 · 数据恢复</div><h1>恢复工作台</h1>
@@ -85,4 +85,4 @@
   <div class="stx-modal-head"><h5 class="stx-modal-title" id="rcConfirmTitle">核对恢复方案</h5><button type="button" class="stx-modal-x" aria-label="关闭" data-close><i class="bi bi-x-lg"></i></button></div><div class="stx-modal-body" id="rcConfirmBody"></div><footer class="stx-modal-foot"><button class="stx-btn stx-btn--outline" data-close>返回修改</button><button class="stx-btn" id="rcConfirmGo">开始恢复</button></footer>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="/static/js/restore-center.js?v=2026120451"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/restore-center.js?v={{ asset_version }}"></script>{% endblock %}
